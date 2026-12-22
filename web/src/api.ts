@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ref, type Ref, watch } from 'vue';
 
 export class ApiError extends Error {
   status: number;
@@ -21,28 +21,27 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
   }
   return data as T;
 }
-export const get = <T,>(p: string) => send<T>('GET', p);
-export const post = <T = unknown,>(p: string, b: unknown = {}) => send<T>('POST', p, b);
-export const patch = <T = unknown,>(p: string, b: unknown) => send<T>('PATCH', p, b);
-export const del = <T = unknown,>(p: string) => send<T>('DELETE', p);
+export const get = <T>(p: string) => send<T>('GET', p);
+export const post = <T = unknown>(p: string, b: unknown = {}) => send<T>('POST', p, b);
+export const patch = <T = unknown>(p: string, b: unknown) => send<T>('PATCH', p, b);
+export const del = <T = unknown>(p: string) => send<T>('DELETE', p);
 
 /** Loads a path and keeps showing the previous data while the next loads. */
-export function useGet<T>(path: string | null) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const turn = useRef(0);
-  const reload = useCallback(async () => {
-    if (path === null) return;
-    const mine = ++turn.current;
-    setLoading(true);
+export function useGet<T>(path: () => string) {
+  const data = ref(null) as Ref<T | null>;
+  const error = ref('');
+  const loading = ref(true);
+  let turn = 0;
+  async function reload() {
+    const mine = ++turn;
+    loading.value = true;
     try {
-      const d = await get<T>(path);
-      if (mine === turn.current) { setData(d); setError(''); }
+      const d = await get<T>(path());
+      if (mine === turn) { data.value = d; error.value = ''; }
     } catch (e) {
-      if (mine === turn.current) setError((e as Error).message);
-    } finally { if (mine === turn.current) setLoading(false); }
-  }, [path]);
-  useEffect(() => { void reload(); return () => { turn.current++; }; }, [reload]);
+      if (mine === turn) error.value = (e as Error).message;
+    } finally { if (mine === turn) loading.value = false; }
+  }
+  watch(path, reload, { immediate: true });
   return { data, error, loading, reload };
 }

@@ -1,9 +1,12 @@
+import vue from '@vitejs/plugin-vue';
+import frappeui from 'frappe-ui/vite';
 import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   root: 'web',
-  plugins: [react()],
-  build: { outDir: '../dist', emptyOutDir: true },
+  // Only the library's import handling is used; the rest is for Frappe back ends.
+  plugins: [frappeui({ frappeProxy: false, jinjaBootData: false, buildConfig: false }), vue()],
+  css: { postcss: 'web' },
+  build: { outDir: '../dist', emptyOutDir: true, chunkSizeWarningLimit: 900 },
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:4400' } },
 });

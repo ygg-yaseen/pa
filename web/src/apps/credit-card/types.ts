@@ -13,5 +13,7 @@ export type NewTx = {
 };
 export type Tx = NewTx & { id: number; statement_id: number; card_id: number; card: string; color: number | null; period: string; net: number };
 export const base = '/apps/credit-card';
-export const colorOf = (c: number | null) => (c ? `var(--c${c})` : 'var(--c0)');
-export const kindName: Record<Kind, string> = { debit: 'Purchase', credit: 'Refund / credit', payment: 'Bill payment' };
+export const colorOf = (c: number | null) => (c ? `var(--card-${c})` : 'var(--card-0)');
+export const kindName: Record<Kind, string> = { debit: 'Purchase', credit: 'Credit', payment: 'Bill payment' };
+export const GROUPS = { card: 'Card', period: 'Statement month', category: 'Category', merchant: 'Merchant', location: 'City', kind: 'Type' };
+export type GroupKey = keyof typeof GROUPS;

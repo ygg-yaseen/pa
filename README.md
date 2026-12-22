@@ -9,7 +9,7 @@ A personal assistant made of small apps that you turn on as you need them. It ke
 
 ## Run it
 
-Needs Node 22.18 or newer and PostgreSQL 14 or newer running locally.
+Needs Node 22.18 or newer and PostgreSQL 14 or newer running locally. The screens are built with Vue and [Frappe UI](https://github.com/frappe/frappe-ui), the server with Express.
 
 ```bash
 npm install
@@ -56,7 +56,7 @@ Total = purchases − refunds and credits, for rows marked "count in total".
 
 1. Create `server/apps/<id>/` exporting a `PaApp` with a router and SQL migrations.
 2. List it in `server/apps/registry.ts`.
-3. Add its icon and screens in `web/src/apps/registry.tsx`.
+3. Add its icon, menu and pages in `web/src/apps/registry.ts`, with the screens themselves in `web/src/apps/<id>/`.
 
 The App Store, the enable check and per-database migrations then work without more code. Migrations are append-only: add a new entry, never edit an old one.
 

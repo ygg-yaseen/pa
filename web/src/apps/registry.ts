@@ -1,0 +1,31 @@
+import type { RouteRecordRaw } from 'vue-router';
+
+export type NavItem = { label: string; icon: string; route: string; exact?: boolean; mobile?: boolean };
+export type AppScreens = { icon: string; nav: NavItem[]; routes: RouteRecordRaw };
+
+/** Screens for each app, keyed by the id used in server/apps/registry.ts. */
+export const screens: Record<string, AppScreens> = {
+  'credit-card': {
+    icon: 'lucide-credit-card',
+    nav: [
+      { label: 'Dashboard', icon: 'lucide-layout-dashboard', route: '/credit-card', exact: true, mobile: true },
+      { label: 'Transactions', icon: 'lucide-arrow-left-right', route: '/credit-card/transactions', mobile: true },
+      { label: 'Statements', icon: 'lucide-receipt-text', route: '/credit-card/statements', mobile: true },
+      { label: 'Cards', icon: 'lucide-credit-card', route: '/credit-card/cards', mobile: true },
+      { label: 'Import', icon: 'lucide-upload', route: '/credit-card/import' },
+    ],
+    routes: {
+      path: '/credit-card', meta: { app: 'credit-card' }, component: () => import('./credit-card/Layout.vue'),
+      children: [
+        { path: '', component: () => import('./credit-card/Dashboard.vue') },
+        { path: 'transactions', component: () => import('./credit-card/Transactions.vue') },
+        { path: 'statements', component: () => import('./credit-card/Statements.vue') },
+        { path: 'statements/:id(\\d+)', component: () => import('./credit-card/Statement.vue') },
+        { path: 'cards', component: () => import('./credit-card/Cards.vue') },
+        { path: 'import', component: () => import('./credit-card/Import.vue') },
+      ],
+    },
+  },
+};
+export const soonIcons: Record<string, string> = { finance: 'lucide-wallet', todo: 'lucide-list-checks', wishlist: 'lucide-heart' };
+export const isActive = (n: NavItem, path: string) => (n.exact ? path === n.route : path === n.route || path.startsWith(`${n.route}/`));
