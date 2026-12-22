@@ -1,0 +1,70 @@
+# PA
+
+A personal assistant made of small apps that you turn on as you need them. It keeps records only: it never connects to a bank or moves money.
+
+| App | State |
+| --- | --- |
+| Credit Card | Ready: cards, monthly statements, payments, transactions, dashboard, Excel import |
+| Finance, To-do, Wishlist | Listed in the App Store as "coming later" |
+
+## Run it
+
+Needs Node 22.18 or newer and PostgreSQL 14 or newer running locally.
+
+```bash
+npm install
+npm start
+```
+
+Open http://localhost:4400. On first use you will:
+
+1. Set a **master password**, which protects the database manager.
+2. Create a **database** with its own login and password.
+3. Enable **Credit Card** in the App Store.
+4. Optionally use **Import** to load the "Credit Card" sheet of an `.xlsx` workbook.
+
+`npm run dev` starts the API and a hot-reloading web server on http://localhost:5173. Settings are optional and listed in `.env.example`.
+
+## Databases and security
+
+- Each database has exactly one login, its own PostgreSQL database and its own PostgreSQL role. Other PA roles cannot connect to it.
+- The role's password is random and stored encrypted (AES-256-GCM) with a key derived from your password (scrypt). Sessions hold it encrypted with a key derived from your cookie, so the control database alone cannot open your data.
+- Sign-in locks for five minutes after five wrong attempts. Sessions end after 12 hours without use.
+- Creating or listing databases needs the master password. Deleting one also needs that database's own password.
+- The server listens on this computer only. To use it from elsewhere, put it behind HTTPS and set `PA_SECURE_COOKIE` and `PA_ALLOWED_HOSTS`.
+- Only the last 4 digits of a card are stored.
+
+**Limits to know about.** The records themselves are not encrypted on disk, and a PostgreSQL superuser can always read them. If your `pg_hba.conf` uses `trust` for local connections (the Postgres.app default), any program on this computer can connect to PostgreSQL without a password and go around PA's sign-in. Use `scram-sha-256` there to close that gap; other local projects will then need passwords too.
+
+Forgot a database password? With the PostgreSQL admin connection you can set a new one:
+
+```bash
+npm run reset-password -- <database>
+```
+
+Back up with `pg_dump pa_<database>`.
+
+## How statement totals work
+
+Total = purchases − refunds and credits, for rows marked "count in total".
+
+- **Bill payments** are listed on a statement but never change its total, because they settle the previous one.
+- **Purchases converted to EMI** are kept but not counted, along with the credit that cancels them. The instalments are counted instead.
+- You can type the bank's own amount in *Edit details* to override the calculated total.
+
+## Adding an app
+
+1. Create `server/apps/<id>/` exporting a `PaApp` with a router and SQL migrations.
+2. List it in `server/apps/registry.ts`.
+3. Add its icon and screens in `web/src/apps/registry.tsx`.
+
+The App Store, the enable check and per-database migrations then work without more code. Migrations are append-only: add a new entry, never edit an old one.
+
+## Checks
+
+```bash
+npm run typecheck
+npm test
+```
+
+The tests create temporary databases in your local PostgreSQL and drop them afterwards.

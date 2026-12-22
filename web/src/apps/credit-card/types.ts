@@ -1,0 +1,17 @@
+export type CardRef = { id: number; name: string; last4: string | null; color: number | null; archived: boolean; billing_day: number | null; due_day: number | null };
+export type Meta = { cards: CardRef[]; categories: string[]; range: { first: string | null; last: string | null } };
+export type Card = CardRef & { bank: string | null; network: string | null; credit_limit: number | null; notes: string | null; outstanding: number; statements: number; spent: number };
+export type Bill = {
+  id: number; card_id: number; card: string; color: number | null; last4: string | null; period: string;
+  statement_date: string | null; due_date: string | null; amount_override: number | null; min_due: number | null;
+  paid_on: string | null; paid_amount: number | null; notes: string | null; computed: number; amount: number; tx_count: number; payments: number; status: string;
+};
+export type Kind = 'debit' | 'credit' | 'payment';
+export type NewTx = {
+  date: string; time: string | null; merchant: string; location: string | null; category: string; bank_category: string | null;
+  amount: number; kind: Kind; counted: boolean; reference: string | null; note: string | null;
+};
+export type Tx = NewTx & { id: number; statement_id: number; card_id: number; card: string; color: number | null; period: string; net: number };
+export const base = '/apps/credit-card';
+export const colorOf = (c: number | null) => (c ? `var(--c${c})` : 'var(--c0)');
+export const kindName: Record<Kind, string> = { debit: 'Purchase', credit: 'Refund / credit', payment: 'Bill payment' };

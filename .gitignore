@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.DS_Store
+*.log
+# never commit personal data
+*.xlsx
+*.xls
+*.csv
+*.dump
+backups/
