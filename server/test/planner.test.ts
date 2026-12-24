@@ -135,6 +135,19 @@ test('all of them: days, times and earlier changes follow', async () => {
   assert.deepEqual(await all(), ['Yoga 2027-01-02T04:30Z']);
 });
 
+test('all of them, from an occurrence that is unlike the others', async () => {
+  const id = await wednesdays();
+  // One of them lasts all day. Moving that one, and all with it, leaves the others on their hour.
+  await ok('PATCH', `${P}/events/${id}`, { scope: 'one', origin: '2026-12-16T04:30:00Z', when: whole('2026-12-16') });
+  await ok('PATCH', `${P}/events/${id}`, { scope: 'all', origin: '2026-12-16T04:30:00Z', when: whole('2026-12-17') });
+  assert.deepEqual((await all()).slice(0, 4), ['Yoga 2026-12-03T04:30Z', 'Yoga 2026-12-10T04:30Z', 'Yoga 2026-12-17', 'Yoga 2026-12-24T04:30Z']);
+  // Giving it an hour gives them all that hour.
+  await ok('PATCH', `${P}/events/${id}`, { scope: 'all', origin: '2026-12-17T04:30:00Z', when: timed('2026-12-17T18:00:00+05:30', '2026-12-17T20:00:00+05:30') });
+  assert.deepEqual((await all()).slice(0, 4), ['Yoga 2026-12-03T12:30Z', 'Yoga 2026-12-10T12:30Z', 'Yoga 2026-12-17T12:30Z', 'Yoga 2026-12-24T12:30Z']);
+  // Without saying which one is meant, nothing changes.
+  assert.equal((await call('PATCH', `${P}/events/${id}`, { scope: 'all', title: 'Lost' })).status, 404);
+});
+
 test('moving one weekday of several, and deleting the rest', async () => {
   await clear();
   const { id } = await add('Run', timed('2026-12-07T06:00:00+05:30', '2026-12-07T07:00:00+05:30'), { rule: 'FREQ=WEEKLY;BYDAY=MO,WE,FR' });

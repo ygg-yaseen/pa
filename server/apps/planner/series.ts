@@ -66,6 +66,7 @@ const writeDates = (kind: string, w: When, at: number[]) => (w.allDay ? `${kind}
 
 /** The planned starts of a series that touch the time between `from` and `to`. */
 export function occurrences(s: Series, from: number, to: number): number[] {
+  if (!(from <= to)) return []; // also when one of them is not a time at all
   const length = s.end - s.start, first = dayIn(s), clock = clockIn(s);
   const lo = Math.floor((from - length) / DAY) - 1, hi = Math.floor(to / DAY) + 1;
   const lines = s.dates.map((l) => readLine(l, s));
@@ -111,14 +112,16 @@ export function align<T extends Series>(s: T): T {
 /** The whole series after somebody changed one occurrence from `seen` to `next`: other days and times follow. Also says where each old occurrence went. */
 export function moveSeries(s: Series, seen: When, next: When): { series: Series; follow: (start: number) => number } {
   const from = dayIn(seen), to = dayIn(next), days = to - from;
+  // The occurrence may differ from its series, being all day for example. Only what was changed about it now counts for the others.
   const sameClock = clockIn(next) === clockIn(seen) && next.allDay === seen.allDay && next.zone === seen.zone;
-  const sameLength = next.end - next.start === seen.end - seen.start && next.allDay === seen.allDay;
+  const { allDay, zone } = sameClock ? s : next;
+  const sameLength = (next.end - next.start === seen.end - seen.start && next.allDay === seen.allDay) || allDay !== next.allDay;
   const rule = s.rule === null ? null : parseRule(s.rule);
   const moved = rule && days ? moveRule(rule, from, to) : rule;
   // Moving Wednesday in "Monday, Wednesday, Friday" leaves a series that began on a Monday where it began.
   const several = rule?.freq === 'WEEKLY' && rule.byDay.length > 1 && (dayIn(s) - from) % 7 !== 0;
-  const shape: When = { allDay: next.allDay, zone: next.zone, start: 0, end: 0 };
-  const clock = sameClock ? clockIn(s) : clockIn(next), length = sameLength ? s.end - s.start : next.end - next.start;
+  const shape: When = { allDay, zone, start: 0, end: 0 };
+  const clock = sameClock ? clockIn(s) : clockIn(next), length = sameLength && allDay === s.allDay ? s.end - s.start : next.end - next.start;
   const place = (day: number) => moment(shape, day, clock);
   const start = place(dayIn(s) + (several ? 0 : days));
   const when: When = { ...shape, start, end: start + length };
