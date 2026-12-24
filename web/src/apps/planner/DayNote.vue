@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Textarea } from 'frappe-ui';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { get, put } from '../../api.ts';
 import { dateOf } from './dates.ts';
@@ -30,9 +30,15 @@ const stop = onNews((m) => { if (m.notes) void load(); });
 onMounted(async () => {
   window.addEventListener('pagehide', save);
   await load();
-  await nextTick();
-  if (route.hash === '#note') box.value?.scrollIntoView({ block: 'center' }); // found by searching
+  if (route.hash === '#note') bring(); // found by searching
 });
+/** Brings the note into view, again while the page above it is still filling up. */
+function bring() {
+  const el = box.value!, page = el.parentElement!, show = () => el.scrollIntoView({ block: 'center' });
+  const grows = new ResizeObserver(show), done = () => { grows.disconnect(); clearTimeout(end); }, end = setTimeout(done, 1500);
+  grows.observe(page);
+  ['wheel', 'touchstart', 'keydown'].forEach((e) => window.addEventListener(e, done, { once: true, passive: true }));
+}
 onBeforeUnmount(() => { stop(); window.removeEventListener('pagehide', save); void save(); });
 </script>
 <template>

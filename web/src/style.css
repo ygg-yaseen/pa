@@ -21,6 +21,7 @@ html[data-theme='dark'] { color-scheme: dark; }
 @layer base { body { @apply bg-surface-base text-ink-gray-8 text-base antialiased; } }
 @layer components {
   .panel { @apply min-w-0 rounded-4 border border-outline-gray-1 bg-surface-elevation-2; }
-  .page { @apply flex w-full max-w-[96rem] flex-col gap-5 px-3 pb-16 pt-4 sm:px-5; }
+  /* relative: holds the texts that only screen readers see, which would otherwise stretch what is around the page */
+  .page { @apply relative flex w-full max-w-[96rem] flex-col gap-5 px-3 pb-16 pt-4 sm:px-5; }
   .page > * { @apply shrink-0; }
 }
