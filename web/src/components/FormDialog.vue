@@ -17,6 +17,11 @@ async function go() {
   try { const said = await props.run(); if (typeof said === 'string') done.value = said; else open.value = false; } catch (e) { error.value = (e as Error).message; } finally { busy.value = false; }
 }
 const close = () => { open.value = false; };
+/** The browser scrolls to what gets the focus; a long form should still open at its top. */
+function begin(e: FocusEvent) {
+  const button = e.currentTarget as HTMLButtonElement;
+  if (!button.form?.contains(e.relatedTarget as Node | null)) requestAnimationFrame(() => button.closest('.dialog-scroll-container')?.scrollTo(0, 0));
+}
 </script>
 <template>
   <Dialog v-model:open="open" :title="title" :size="size ?? 'lg'" @after-leave="emit('close')">
@@ -28,7 +33,7 @@ const close = () => { open.value = false; };
         <p role="status" class="line-clamp-2 min-w-0 flex-1 text-sm text-ink-green-7">{{ done }}</p>
         <Button :label="done ? 'Done' : 'Cancel'" @click="close" />
         <!-- Focused when no field asks for it, so Enter confirms instead of closing. -->
-        <Button variant="solid" :theme="danger ? 'red' : 'gray'" type="submit" autofocus :label="submit" :loading="busy" />
+        <Button variant="solid" :theme="danger ? 'red' : 'gray'" type="submit" autofocus :label="submit" :loading="busy" @focus.once="begin" />
       </div>
     </form>
   </Dialog>
