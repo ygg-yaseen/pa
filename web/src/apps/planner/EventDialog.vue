@@ -30,12 +30,13 @@ const colors = computed(() => [{ value: null, hex: calendarOf(form.calendar ?? 0
 /* The end follows the start, so an event keeps its length; choosing an end changes the length. */
 const at = (date: string, time: string) => dayOf(date) * WHOLE_DAY + (form.allDay ? 0 : toMinutes(time));
 let length = at(form.last, form.to) - at(form.first, form.from);
-watch(() => [form.first, form.from], () => {
+function putEnd() {
   if (!form.first || !form.from) return;
   const end = at(form.first, form.from) + Math.max(0, length);
   form.last = dateOf(Math.floor(end / WHOLE_DAY));
   if (!form.allDay) form.to = toClock(end % WHOLE_DAY);
-}, { flush: 'sync' });
+}
+watch(() => [form.first, form.from], putEnd, { flush: 'sync' });
 watch(() => [form.last, form.to], ([last], [before]) => {
   if (!form.last || !form.to) return;
   let l = at(form.last, form.to) - at(form.first, form.from);
@@ -44,7 +45,7 @@ watch(() => [form.last, form.to], ([last], [before]) => {
   if (l > WHOLE_DAY && !form.allDay && last === before && l - WHOLE_DAY > 0 && dayOf(form.last) - dayOf(form.first) === 1) { form.last = form.first; l -= WHOLE_DAY; }
   length = l;
 }, { flush: 'sync' });
-watch(() => form.allDay, () => { length = at(form.last, form.to) - at(form.first, form.from); if (length < 0) { length = settings.value.length; form.from = form.from; } });
+watch(() => form.allDay, () => { length = at(form.last, form.to) - at(form.first, form.from); if (length < 0) { length = settings.value.length; putEnd(); } });
 
 /* "Every Friday" becomes "every Monday" when the day moves to a Monday. */
 const day = computed(() => (form.first ? dayOf(form.first) : span.day));
