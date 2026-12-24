@@ -1,9 +1,10 @@
 /** Where events go on a page: pure sums, no screen involved. */
-export type Span = { key: string; day: number; last: number; from: number; to: number; bar: boolean };
+/** `low`: goes below everything else, as a finished task does. */
+export type Span = { key: string; day: number; last: number; from: number; to: number; bar: boolean; low?: boolean };
 export type Placed<T> = { entry: T; lane: number; first: number; last: number; begins: boolean; ends: boolean };
 
 /** What spans days comes first, then by time, so that bars sit at the top and days read downwards. */
-export const byPlace = (a: Span, b: Span) => Number(b.bar) - Number(a.bar) || (a.bar ? a.day - b.day || b.last - a.last : a.day - b.day || a.from - b.from || b.to - a.to) || a.key.localeCompare(b.key);
+export const byPlace = (a: Span, b: Span) => Number(a.low ?? false) - Number(b.low ?? false) || Number(b.bar) - Number(a.bar) || (a.bar ? a.day - b.day || b.last - a.last : a.day - b.day || a.from - b.from || b.to - a.to) || a.key.localeCompare(b.key);
 
 /** Packs entries into rows across a week (or any run of days). Columns are counted from 0. */
 export function lanes<T extends Span>(entries: T[], begin: number, days: number): Placed<T>[] {

@@ -1,24 +1,26 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
 import { clock, clockRange, dayText, minutesOf, now, say, shortClock, timed, toMinutes, todayDay, WHOLE_DAY, whole, zone } from './dates.ts';
-import { draftEntry, type Entry, entryOf } from './entries.ts';
+import { useZone } from './carry.ts';
+import { DRAFT, draftEntry, type Entry, moveEntry } from './entries.ts';
 import { blocks, type Block, fit, lanes } from './layout.ts';
 import { settings } from './meta.ts';
-import type { Item } from './types.ts';
-import { anyOpen, detail, draft, itemKey, moveEvent } from './ui.ts';
+import TaskCheck from './TaskCheck.vue';
+import { lengthOf, planTask } from './tasks.ts';
+import { anyOpen, detail, draft } from './ui.ts';
 
 /** One day or several side by side, hour by hour. Drag on an empty place to add, an event to move it, its lower edge to make it longer. */
-const props = defineProps<{ first: number; days: number; items: Item[] }>();
+const props = defineProps<{ first: number; days: number; entries: Entry[] }>();
 const emit = defineEmits<{ day: [number] }>();
 const HOUR = 48, STEP = 15, LANE = 24;
 
 const scroller = useTemplateRef('scroller'), columns = useTemplateRef('columns'), head = useTemplateRef('head');
-const entries = computed<Entry[]>(() => [...props.items.map((i) => entryOf(i)), ...(draftEntry.value ? [draftEntry.value] : [])]);
+const all = computed<Entry[]>(() => [...props.entries, ...(draftEntry.value ? [draftEntry.value] : [])]);
 const list = computed(() => Array.from({ length: props.days }, (_, i) => props.first + i));
-const byDay = computed(() => list.value.map((day) => ({ day, blocks: blocks(entries.value, day) })));
+const byDay = computed(() => list.value.map((day) => ({ day, blocks: blocks(all.value, day) })));
 
 const unfolded = ref(false);
-const bars = computed(() => lanes(entries.value.filter((e) => e.bar), props.first, props.days));
+const bars = computed(() => lanes(all.value.filter((e) => e.bar), props.first, props.days));
 const rows = computed(() => Math.max(0, ...bars.value.map((b) => b.lane + 1)));
 const folded = computed(() => (rows.value > 3 && !unfolded.value ? fit(bars.value, props.days, 3) : { shown: bars.value, more: [] as number[] }));
 const barHeight = computed(() => (rows.value > 3 && !unfolded.value ? 3 : Math.max(1, rows.value)) * LANE + 8);
@@ -30,8 +32,8 @@ function place(b: Block<Entry>) {
 }
 /** Lines of text that fit in a block: one means title and time share it. */
 const lines = (b: Block<Entry>) => Math.max(1, Math.floor((((b.to - b.from) / 60) * HOUR - 4) / 16));
-const label = (e: Entry) => `${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
-const isOpen = (e: Entry) => Boolean(detail.value && e.item && itemKey(detail.value.item) === e.key);
+const label = (e: Entry) => `${e.task ? (e.over ? 'Done: ' : 'Task: ') : ''}${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
+const isOpen = (e: Entry) => detail.value?.key === e.key;
 const nowLine = computed(() => ({ day: todayDay(), top: (minutesOf(now.value) / 60) * HOUR }));
 
 /* ---------- pointer ---------- */
@@ -70,7 +72,7 @@ function measure(d: Drag, s: Spot): Ghost {
   if (d.kind === 'stretch') return { bar: true, day: e!.day, last: Math.max(e!.day, s.day), from: 0, to: 0 };
   if (d.kind === 'end') return { bar: false, day: e!.day, last: e!.day, from: e!.from, to: Math.max(e!.from + STEP, snap(s.minutes + (s.day - e!.day) * WHOLE_DAY)) };
   if (s.bar) { const day = e!.bar ? e!.day + s.day - d.at.day : s.day; return { bar: true, day, last: day + (e!.when.all_day ? e!.last - e!.day : 0), from: 0, to: 0 }; }
-  if (e!.when.all_day) { const from = clamp(snap(s.minutes, Math.floor), 0, WHOLE_DAY - 30); return { bar: false, day: s.day, last: s.day, from, to: from + settings.value.length }; }
+  if (e!.when.all_day) { const from = clamp(snap(s.minutes, Math.floor), 0, WHOLE_DAY - 30); return { bar: false, day: s.day, last: s.day, from, to: from + (e!.task ? lengthOf(e!.task) : settings.value.length) }; }
   const from = snap(e!.from + s.minutes - (d.at.bar ? e!.from : d.at.minutes)), day = e!.day + s.day - d.at.day + Math.floor(from / WHOLE_DAY), start = ((from % WHOLE_DAY) + WHOLE_DAY) % WHOLE_DAY;
   return { bar: false, day, last: day, from: start, to: start + size };
 }
@@ -104,18 +106,30 @@ function drop() {
   if (!d.on) { if (d.kind === 'add') add(d.at); return; }
   justDragged = true; setTimeout(() => { justDragged = false; }); // the click that follows is part of the drag
   if (!g) return;
-  const own = d.entry?.item && !d.entry.item.all_day ? d.entry.item.time_zone : zone;
+  const was = d.entry?.when, own = was && !was.all_day ? was.time_zone : zone;
   const when = g.bar ? whole(g.day, g.last) : timed(g.day, g.from, g.to, own);
-  if (!d.entry) draft.value = { when };
-  else if (d.entry.item && (when.start !== d.entry.item.start || when.end !== d.entry.item.end || when.all_day !== d.entry.item.all_day)) void moveEvent(d.entry.item, when);
+  if (!d.entry || !was) draft.value = { when };
+  else if (when.start !== was.start || when.end !== was.end || when.all_day !== was.all_day) void moveEntry(d.entry, when);
 }
+/** A task brought here from beside the calendar. */
+useZone({
+  over(e, task) {
+    const r = scroller.value!.getBoundingClientRect(), inside = e.clientX > r.left + 56 && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom;
+    if (!inside) return false;
+    const s = spot(e), from = clamp(snap(s.minutes, Math.floor), 0, WHOLE_DAY - STEP);
+    ghost.value = { bar: s.bar, day: s.day, last: s.day, from: s.bar ? 0 : from, to: s.bar ? 0 : from + lengthOf(task) };
+    return true;
+  },
+  out() { ghost.value = null; },
+  drop(task) { const g = ghost.value; if (g) void planTask(task, g.bar ? whole(g.day) : timed(g.day, g.from, g.to)); },
+});
 function add(s: Spot) {
   const from = Math.min(snap(s.minutes, Math.floor, 30), WHOLE_DAY - 30);
   draft.value = { when: s.bar ? whole(s.day) : timed(s.day, from, Math.min(WHOLE_DAY, from + settings.value.length)) };
 }
 /** Fingers scroll, so on a touch screen a tap adds. */
 function tap(e: MouseEvent) { if ((e as PointerEvent).pointerType === 'touch' && !anyOpen()) add(spot(e as PointerEvent)); }
-function show(e: MouseEvent, entry: Entry) { if (!justDragged && entry.item) detail.value = { item: entry.item, el: e.currentTarget as Element }; }
+function show(e: MouseEvent, { key, item, task }: Entry) { if (!justDragged && key !== DRAFT) detail.value = { key, item, task, el: e.currentTarget as Element }; }
 
 /* ---------- where the page starts ---------- */
 
@@ -151,10 +165,10 @@ onUnmounted(stop);
           <div v-for="d in list" :key="d" class="relative border-s border-outline-gray-1" @pointerdown.self="press($event, 'add')" @click.self="tap">
             <button v-if="folded.more[d - first]" type="button" class="absolute inset-x-1 bottom-1 rounded-4 text-start text-xs text-ink-gray-6 hover:text-ink-gray-8" @click="unfolded = true">+{{ folded.more[d - first] }} more</button>
           </div>
-          <button v-for="b in folded.shown" :key="b.entry.key" type="button" class="pl-event absolute h-[22px] items-center p-0.5 pe-1.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: !b.entry.item, away: dragged?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.item ? undefined : ''" :aria-label="label(b.entry)"
+          <button v-for="b in folded.shown" :key="b.entry.key" type="button" class="pl-event absolute h-[22px] items-center p-0.5 pe-1.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: dragged?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)"
             :style="{ '--hex': b.entry.hex, top: `${b.lane * LANE + 4}px`, insetInlineStart: `calc(${(b.first / days) * 100}% + 2px)`, width: `calc(${((b.last - b.first + 1) / days) * 100}% - 6px)` }" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
-            <span class="truncate">{{ b.entry.title }}</span>
-            <span v-if="b.ends && !b.entry.locked && b.entry.when.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, 'stretch', b.entry)" />
+            <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner /><span class="truncate">{{ b.entry.title }}</span>
+            <span v-if="b.ends && !b.entry.locked && b.entry.item?.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, 'stretch', b.entry)" />
           </button>
           <div v-if="ghost?.bar" class="pointer-events-none absolute bottom-1 z-10 h-[22px] rounded-4 border border-dashed border-outline-gray-5 bg-surface-gray-3 opacity-90" :style="{ insetInlineStart: `calc(${((ghost.day - first) / days) * 100}% + 2px)`, width: `calc(${((ghost.last - ghost.day + 1) / days) * 100}% - 6px)` }" />
         </div>
@@ -168,7 +182,8 @@ onUnmounted(stop);
         <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-surface-gray-1" :style="{ top: `${(toMinutes(settings.day_end) / 60) * HOUR}px` }" />
         <div v-for="h in 23" :key="h" class="pointer-events-none absolute inset-x-0 h-px bg-surface-gray-3" :style="{ top: `${h * HOUR}px` }" />
         <div v-for="c in byDay" :key="c.day" class="relative border-s border-outline-gray-1" @pointerdown.self="press($event, 'add')" @click.self="tap">
-          <button v-for="b in c.blocks" :key="b.entry.key" type="button" class="pl-event lap absolute p-0.5 pe-1" :class="{ over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: !b.entry.item, away: dragged?.key === b.entry.key, 'rounded-t-none': !b.begins, 'rounded-b-none': !b.ends }" :style="place(b)" :data-key="b.entry.key" :data-draft="b.entry.item ? undefined : ''" :aria-label="label(b.entry)" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
+          <button v-for="b in c.blocks" :key="b.entry.key" type="button" class="pl-event lap absolute p-0.5 pe-1" :class="{ over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: dragged?.key === b.entry.key, 'rounded-t-none': !b.begins, 'rounded-b-none': !b.ends }" :style="place(b)" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
+            <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner :class="lines(b) > 1 && 'mt-0.5 !self-start'" />
             <span class="min-w-0 flex-1 overflow-hidden" :class="lines(b) === 1 && 'flex items-baseline gap-1.5'">
               <span class="text-sm-medium !leading-4" :class="lines(b) > 2 ? 'line-clamp-2 break-words' : 'block truncate'">{{ b.entry.title }}</span>
               <span v-if="lines(b) > 1" class="block truncate text-xs leading-4 text-ink-gray-6">{{ clockRange(b.entry.from, b.entry.to) }}</span>

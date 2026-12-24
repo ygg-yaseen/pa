@@ -26,3 +26,29 @@
 @container (min-width: 150px) { .pl-time .long { display: inline; } .pl-time .short { display: none; } }
 .pl-disc { @apply inline-grid size-6 place-items-center rounded-full tabular-nums; }
 .pl-disc.today { @apply bg-surface-gray-10 text-ink-base; }
+
+/* Tasks: a round box in the colour of their priority, and on the calendar only the outline of an event. */
+.pl-tick { @apply relative grid size-[18px] shrink-0 cursor-pointer place-items-center rounded-full border-[1.5px] border-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4; }
+.pl-tick::after { content: ''; @apply absolute -inset-[7px]; } /* easier to hit */
+.pl-tick > span { @apply size-3 opacity-0 transition-opacity; }
+.pl-tick.inner { @apply size-3.5 self-center; }
+.pl-tick.inner::after { @apply -inset-[3px]; }
+.pl-tick.inner > span { @apply size-2.5; }
+@media (hover: hover) { .pl-tick:hover { background: color-mix(in srgb, currentColor 14%, transparent); } .pl-tick:hover > span { opacity: 0.8; } }
+.pl-tick.done { background: currentColor; }
+.pl-tick.done > span { @apply text-ink-base opacity-100; }
+.pl-event.task, .pl-event.task.lap { background: var(--surface-base); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hex) 50%, var(--surface-base)); }
+.pl-event.task::before { display: none; }
+.pl-event.task { padding-inline-start: 4px; }
+.pl-event.task .pl-tick:not(.done) { background: var(--surface-base); }
+@media (hover: hover) { .pl-event.task:hover { background: color-mix(in srgb, var(--hex) 10%, var(--surface-base)); } }
+.pl-event.task.open { background: color-mix(in srgb, var(--hex) 18%, var(--surface-base)); }
+.pl-event.task.over .truncate, .pl-event.task.over .line-clamp-2 { @apply line-through; }
+
+/* A finished task stays for a moment with its tick, then the others close the gap. */
+.pl-row { @apply grid grid-rows-[1fr]; }
+.pl-row > div:first-child { @apply min-h-0; }
+.pl-row-enter-active, .pl-row-leave-active { overflow: hidden; transition: opacity 0.2s ease, grid-template-rows 0.2s ease; }
+.pl-row-leave-active { transition-delay: 0.3s; }
+.pl-row-enter-from, .pl-row-leave-to { opacity: 0; grid-template-rows: 0fr; }
+@media (prefers-reduced-motion: reduce) { .pl-row-enter-active, .pl-row-leave-active { transition: none; } }

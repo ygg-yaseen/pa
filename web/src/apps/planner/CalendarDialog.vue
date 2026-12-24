@@ -6,14 +6,12 @@ import FormDialog from '../../components/FormDialog.vue';
 import { bump, calendars, reloadMeta, usable } from './meta.ts';
 import ReminderField from './ReminderField.vue';
 import Swatches from './Swatches.vue';
-import { base, type Calendar, calendarColors } from './types.ts';
+import { base, type Calendar, colorChoices, freeColor } from './types.ts';
 
 const props = defineProps<{ calendar?: Calendar }>();
 const emit = defineEmits<{ close: [] }>();
 const c = props.calendar;
-const names = ['Blue', 'Orange', 'Teal', 'Amber', 'Pink', 'Green', 'Violet', 'Red'];
-const options = [...calendarColors.map((hex, i) => ({ value: hex, hex, name: names[i] })), ...(c && !calendarColors.includes(c.color) ? [{ value: c.color, hex: c.color, name: 'Now' }] : [])];
-const form = reactive({ name: c?.name ?? '', color: c?.color ?? calendarColors.find((x) => !calendars.value.some((y) => y.color === x)) ?? calendarColors[0], reminders: c?.reminders ?? [10] as number[] | null });
+const form = reactive({ name: c?.name ?? '', color: c?.color ?? freeColor(calendars.value), reminders: c?.reminders ?? [10] as number[] | null });
 async function run() {
   const id = c?.id ?? (await post<{ id: number }>(`${base}/calendars`, { name: form.name, color: form.color })).id;
   await patch(`${base}/calendars/${id}`, { name: form.name, color: form.color, reminders: form.reminders ?? [] });
@@ -27,7 +25,7 @@ const remove = (close: () => void) => dialog.danger({
 <template>
   <FormDialog :title="c ? 'Calendar' : 'New calendar'" :submit="c ? 'Save' : 'Add'" size="md" :run="run" @close="emit('close')">
     <TextInput v-model="form.name" label="Name" :autofocus="!c" maxlength="100" required />
-    <Swatches v-model="form.color" label="Colour" :options="options" />
+    <Swatches v-model="form.color" label="Colour" :options="colorChoices(c?.color)" />
     <ReminderField v-model="form.reminders" label="Remind me before each event" :all-day="false" :standard="[]" fixed />
     <template v-if="c && c.writable && usable.length > 1" #extra="{ close }"><Button variant="ghost" theme="red" label="Delete" @click="remove(close)" /></template>
   </FormDialog>

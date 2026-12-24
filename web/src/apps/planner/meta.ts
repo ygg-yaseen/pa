@@ -8,6 +8,8 @@ export async function reloadMeta() { meta.value = await get<Meta>(`${base}/meta`
 
 export const settings = computed<Settings>(() => meta.value!.settings);
 export const calendars = computed(() => meta.value?.calendars ?? []);
+export const lists = computed(() => meta.value?.lists ?? []);
+export const listOf = (id: number) => lists.value.find((l) => l.id === id);
 export const usable = computed(() => calendars.value.filter((c) => c.writable));
 const byId = computed(() => new Map(calendars.value.map((c) => [c.id, c])));
 export const calendarOf = (id: number) => byId.value.get(id);

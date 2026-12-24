@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { Popover } from 'frappe-ui';
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
-import { clock, clockRange, dayText, monthBegin, say, shortClock, spanOf, timed, todayDay, weekBegin, whole, ymd } from './dates.ts';
-import { draftEntry, type Entry, entryOf } from './entries.ts';
+import { clock, clockRange, dateOf, dayText, monthBegin, say, shortClock, spanOf, timed, todayDay, weekBegin, whole, ymd } from './dates.ts';
+import { useZone } from './carry.ts';
+import { DRAFT, draftEntry, type Entry, moveEntry } from './entries.ts';
 import { byPlace, fit, lanes } from './layout.ts';
-import type { Item } from './types.ts';
-import { anyOpen, detail, draft, itemKey, moveEvent } from './ui.ts';
+import TaskCheck from './TaskCheck.vue';
+import { planTask, whenOf } from './tasks.ts';
+import { anyOpen, detail, draft } from './ui.ts';
 
 /** A whole month. Drag over days to add, an event to another day to move it. */
-const props = defineProps<{ day: number; items: Item[]; weeks: number }>();
+const props = defineProps<{ day: number; entries: Entry[]; weeks: number }>();
 const emit = defineEmits<{ day: [number] }>();
 const LANE = 22, TOP = 30;
 
@@ -21,16 +23,16 @@ const begin = computed(() => weekBegin(monthBegin(props.day)));
 const month = computed(() => ymd(props.day).m);
 const room = computed(() => Math.max(1, Math.floor((height.value / props.weeks - TOP - 2) / LANE)));
 // An evening that runs past midnight stays on the day it began.
-const entries = computed(() => [...props.items.map((i) => entryOf(i)), ...(draftEntry.value ? [draftEntry.value] : [])].map((e) => (e.bar ? e : { ...e, last: e.day })));
+const all = computed(() => [...props.entries, ...(draftEntry.value ? [draftEntry.value] : [])].map((e) => (e.bar ? e : { ...e, last: e.day })));
 const rows = computed(() => Array.from({ length: props.weeks }, (_, w) => {
   const first = begin.value + w * 7;
-  return { first, days: Array.from({ length: 7 }, (_, i) => first + i), ...fit(lanes(entries.value, first, 7), 7, room.value) };
+  return { first, days: Array.from({ length: 7 }, (_, i) => first + i), ...fit(lanes(all.value, first, 7), 7, room.value) };
 }));
 const names = computed(() => rows.value[0].days.map((d) => ({ long: say(d, { weekday: 'long' }), short: say(d, { weekday: 'short' }) })));
-const label = (e: Entry) => `${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
-const isOpen = (e: Entry) => Boolean(detail.value && e.item && itemKey(detail.value.item) === e.key);
+const label = (e: Entry) => `${e.task ? (e.over ? 'Done: ' : 'Task: ') : ''}${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
+const isOpen = (e: Entry) => detail.value?.key === e.key;
 const full = ref<number | null>(null); // the day whose hidden events are listed
-const ofDay = (d: number) => entries.value.filter((e) => e.day <= d && e.last >= d).sort(byPlace);
+const ofDay = (d: number) => all.value.filter((e) => e.day <= d && e.last >= d).sort(byPlace);
 
 /* ---------- pointer ---------- */
 
@@ -69,14 +71,27 @@ function drop() {
   settle();
   if (!o) return;
   if (!d.entry) { draft.value = { when: whole(o.first, o.last) }; return; }
-  const item = d.entry.item!, s = spanOf(item), by = o.first - d.entry.day;
+  const w = d.entry.when, s = spanOf(w), by = o.first - d.entry.day;
   if (d.stretch ? o.last === d.entry.last : !by) return;
-  void moveEvent(item, item.all_day ? whole(o.first, o.last) : timed(s.day + by, s.from, s.to, item.time_zone));
+  void moveEntry(d.entry, w.all_day ? whole(o.first, o.last) : timed(s.day + by, s.from, s.to, w.time_zone));
 }
+/** A task brought here from beside the calendar keeps its time. */
+useZone({
+  over(e) {
+    const r = grid.value!.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return false;
+    const day = dayAt(e);
+    over.value = { first: day, last: day, entry: null, x: e.clientX, y: e.clientY };
+    return true;
+  },
+  out() { over.value = null; },
+  drop(task) { if (over.value) void planTask(task, whenOf({ ...task, due: dateOf(over.value.first) })); },
+});
 function tap(e: MouseEvent, day: number) { if ((e as PointerEvent).pointerType === 'touch' && !anyOpen()) emit('day', day); }
-function show(e: MouseEvent, entry: Entry) { if (justDragged || !entry.item) return; detail.value = { item: entry.item, el: e.currentTarget as Element }; }
+const card = ({ key, item, task }: Entry, el: Element) => { detail.value = { key, item, task, el }; };
+function show(e: MouseEvent, entry: Entry) { if (!justDragged && entry.key !== DRAFT) card(entry, e.currentTarget as Element); }
 /** From the list of a full day: that list closes, so the card stands beside the day instead. */
-function showFrom(entry: Entry, day: number) { const el = grid.value?.querySelector(`[data-day="${day}"]`); full.value = null; if (entry.item && el) detail.value = { item: entry.item, el }; }
+function showFrom(entry: Entry, day: number) { const el = grid.value?.querySelector(`[data-day="${day}"]`); full.value = null; if (el) card(entry, el); }
 onUnmounted(() => { stop(); watcher.disconnect(); });
 </script>
 <template>
@@ -90,15 +105,15 @@ onUnmounted(() => { stop(); watcher.disconnect(); });
             <template #trigger><button type="button" class="absolute inset-x-1 truncate rounded-4 px-1 text-start text-xs-medium text-ink-gray-6 hover:bg-surface-gray-3" :style="{ top: `${TOP + (room - 1) * LANE}px`, height: `${LANE - 2}px` }">+{{ row.more[i] }}<span class="hidden sm:inline"> more</span></button></template>
             <div class="flex w-64 flex-col gap-1 p-3">
               <h3 class="pb-1 text-base-semibold">{{ say(d, { weekday: 'long', day: 'numeric', month: 'long' }) }}</h3>
-              <button v-for="e in ofDay(d)" :key="e.key" type="button" class="pl-event h-7 items-center p-1 pe-2 text-sm-medium" :class="{ over: e.over, free: e.free }" :style="{ '--hex': e.hex }" @click="showFrom(e, d)"><span class="min-w-0 flex-1 truncate">{{ e.title }}</span><span v-if="!e.bar" class="text-xs text-ink-gray-6">{{ clock(e.from) }}</span></button>
+              <button v-for="e in ofDay(d)" :key="e.key" type="button" class="pl-event h-7 items-center p-1 pe-2 text-sm-medium" :class="{ over: e.over, free: e.free, task: e.task }" :style="{ '--hex': e.hex }" @click="showFrom(e, d)"><TaskCheck v-if="e.task" :task="e.task" inner /><span class="min-w-0 flex-1 truncate">{{ e.title }}</span><span v-if="!e.bar" class="text-xs text-ink-gray-6">{{ clock(e.from) }}</span></button>
             </div>
           </Popover>
         </div>
-        <button v-for="b in row.shown" :key="b.entry.key" type="button" class="pl-event absolute h-5 items-center px-0.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: !b.entry.item, away: over?.entry?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.item ? undefined : ''" :aria-label="label(b.entry)"
+        <button v-for="b in row.shown" :key="b.entry.key" type="button" class="pl-event absolute h-5 items-center px-0.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: over?.entry?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)"
           :style="{ '--hex': b.entry.hex, top: `${TOP + b.lane * LANE}px`, insetInlineStart: `calc(${(b.first / 7) * 100}% + 3px)`, width: `calc(${((b.last - b.first + 1) / 7) * 100}% - 6px)` }" @pointerdown="press($event, b.entry)" @click="show($event, b.entry)">
-          <span class="min-w-0 flex-1 truncate">{{ b.entry.title }}</span>
+          <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner /><span class="min-w-0 flex-1 truncate">{{ b.entry.title }}</span>
           <span v-if="b.begins && !b.entry.when.all_day" class="pl-time shrink-0 pe-0.5 text-xs text-ink-gray-6"><span class="short">{{ shortClock(b.entry.from) }}</span><span class="long">{{ clock(b.entry.from) }}</span></span>
-          <span v-if="b.ends && !b.entry.locked && b.entry.when.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, b.entry, true)" />
+          <span v-if="b.ends && !b.entry.locked && b.entry.item?.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, b.entry, true)" />
         </button>
       </div>
     </div>
