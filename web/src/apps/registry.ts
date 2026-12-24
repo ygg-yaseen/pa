@@ -27,5 +27,5 @@ export const screens: Record<string, AppScreens> = {
     },
   },
 };
-export const soonIcons: Record<string, string> = { finance: 'lucide-wallet', todo: 'lucide-list-checks', wishlist: 'lucide-heart' };
+export const soonIcons: Record<string, string> = { finance: 'lucide-wallet', wishlist: 'lucide-heart' };
 export const isActive = (n: NavItem, path: string) => (n.exact ? path === n.route : path === n.route || path.startsWith(`${n.route}/`));
