@@ -40,7 +40,7 @@ const menu = computed(() => [
           <span v-if="!hideList" class="flex min-w-0 items-center gap-1.5"><span class="size-2 shrink-0 rounded-full" :style="{ background: listOf(t.list_id)?.color }" aria-hidden="true" /><span class="truncate">{{ listOf(t.list_id)?.name }}</span></span>
         </div>
       </div>
-      <div class="-my-1 hidden shrink-0 items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 sm:flex" @pointerdown.stop>
+      <div class="-my-1 hidden shrink-0 items-center gap-0.5 opacity-0 focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 sm:flex [@media(hover:none)]:opacity-100" @pointerdown.stop>
         <DayMenu v-if="!done" :day="t.due ? dayOf(t.due) : null" :repeats="Boolean(t.rule)" @pick="(d) => putOn(t, d)" />
         <Dropdown v-if="!small" :options="menu" align="end"><Button variant="ghost" icon="lucide-ellipsis" label="More" /></Dropdown>
       </div>

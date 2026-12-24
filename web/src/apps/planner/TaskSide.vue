@@ -33,7 +33,7 @@ const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text
       <ul class="mt-1 flex flex-col gap-0.5">
         <li v-for="l in lists" :key="l.id" :data-list="l.id" class="group flex items-center rounded-4" :class="[props.list === l.id ? 'bg-surface-gray-3' : 'hover:bg-surface-gray-2', target === l.id && 'ring-2 ring-outline-gray-5']">
           <button type="button" :class="[row, props.list === l.id ? 'text-ink-gray-9' : 'text-ink-gray-8']" :aria-current="props.list === l.id ? 'page' : undefined" @click="emit('pick', l.id)"><span class="mx-[3px] size-2.5 shrink-0 rounded-full" :style="{ background: l.color }" aria-hidden="true" /><span class="flex-1 truncate">{{ l.name }}</span><span class="text-sm tabular-nums text-ink-gray-5 group-focus-within:hidden group-hover:hidden">{{ l.open || '' }}</span></button>
-          <Button variant="ghost" icon="lucide-pencil" :label="`Change ${l.name}`" class="hidden focus-visible:flex group-focus-within:flex group-hover:flex" @click="editing = { list: l }" />
+          <Button variant="ghost" icon="lucide-pencil" :label="`Change ${l.name}`" class="hidden focus-visible:flex group-focus-within:flex group-hover:flex [@media(hover:none)]:flex" @click="editing = { list: l }" />
         </li>
       </ul>
     </section>

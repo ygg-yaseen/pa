@@ -50,7 +50,7 @@ const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text
             <span class="grid size-4 shrink-0 place-items-center rounded-[4px] border-2" :style="{ borderColor: c.color, background: c.visible ? c.color : 'transparent' }"><span v-if="c.visible" class="lucide-check size-3 text-white" aria-hidden="true" /></span>
             <span class="truncate">{{ c.name }}</span>
           </button>
-          <Button variant="ghost" icon="lucide-pencil" :label="`Change ${c.name}`" class="opacity-0 focus-visible:opacity-100 group-hover:opacity-100" @click="editing = { calendar: c }" />
+          <Button variant="ghost" icon="lucide-pencil" :label="`Change ${c.name}`" class="opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100" @click="editing = { calendar: c }" />
         </li>
         <li v-for="x in extras" :key="x.name" class="flex rounded-4 hover:bg-surface-gray-2">
           <button type="button" role="checkbox" :aria-checked="x.on" :class="row" @click="x.turn">
