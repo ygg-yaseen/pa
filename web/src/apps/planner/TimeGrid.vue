@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue';
-import { clock, clockRange, dayText, minutesOf, now, say, shortClock, timed, toMinutes, todayDay, WHOLE_DAY, whole, zone } from './dates.ts';
+import { clock, clockRange, minutesOf, now, say, shortClock, timed, toMinutes, todayDay, WHOLE_DAY, whole, zone } from './dates.ts';
 import { useZone } from './carry.ts';
-import { DRAFT, draftEntry, type Entry, moveEntry } from './entries.ts';
+import { DRAFT, draftEntry, type Entry, isOpen, labelOf, moveEntry, openCard } from './entries.ts';
+import EntryMark from './EntryMark.vue';
 import { blocks, type Block, fit, lanes } from './layout.ts';
 import { settings } from './meta.ts';
-import TaskCheck from './TaskCheck.vue';
 import { lengthOf, planTask } from './tasks.ts';
-import { anyOpen, detail, draft } from './ui.ts';
+import { anyOpen, draft } from './ui.ts';
 
 /** One day or several side by side, hour by hour. Drag on an empty place to add, an event to move it, its lower edge to make it longer. */
 const props = defineProps<{ first: number; days: number; entries: Entry[] }>();
@@ -32,8 +32,6 @@ function place(b: Block<Entry>) {
 }
 /** Lines of text that fit in a block: one means title and time share it. */
 const lines = (b: Block<Entry>) => Math.max(1, Math.floor((((b.to - b.from) / 60) * HOUR - 4) / 16));
-const label = (e: Entry) => `${e.task ? (e.over ? 'Done: ' : 'Task: ') : ''}${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
-const isOpen = (e: Entry) => detail.value?.key === e.key;
 const nowLine = computed(() => ({ day: todayDay(), top: (minutesOf(now.value) / 60) * HOUR }));
 
 /* ---------- pointer ---------- */
@@ -129,7 +127,7 @@ function add(s: Spot) {
 }
 /** Fingers scroll, so on a touch screen a tap adds. */
 function tap(e: MouseEvent) { if ((e as PointerEvent).pointerType === 'touch' && !anyOpen()) add(spot(e as PointerEvent)); }
-function show(e: MouseEvent, { key, item, task }: Entry) { if (!justDragged && key !== DRAFT) detail.value = { key, item, task, el: e.currentTarget as Element }; }
+function show(e: MouseEvent, entry: Entry) { if (!justDragged && entry.key !== DRAFT) openCard(entry, e.currentTarget as Element); }
 
 /* ---------- where the page starts ---------- */
 
@@ -165,9 +163,9 @@ onUnmounted(stop);
           <div v-for="d in list" :key="d" class="relative border-s border-outline-gray-1" @pointerdown.self="press($event, 'add')" @click.self="tap">
             <button v-if="folded.more[d - first]" type="button" class="absolute inset-x-1 bottom-1 rounded-4 text-start text-xs text-ink-gray-6 hover:text-ink-gray-8" @click="unfolded = true">+{{ folded.more[d - first] }} more</button>
           </div>
-          <button v-for="b in folded.shown" :key="b.entry.key" type="button" class="pl-event absolute h-[22px] items-center p-0.5 pe-1.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: dragged?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)"
+          <button v-for="b in folded.shown" :key="b.entry.key" type="button" class="pl-event absolute h-[22px] items-center p-0.5 pe-1.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, todo: b.entry.todo, away: dragged?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="labelOf(b.entry)"
             :style="{ '--hex': b.entry.hex, top: `${b.lane * LANE + 4}px`, insetInlineStart: `calc(${(b.first / days) * 100}% + 2px)`, width: `calc(${((b.last - b.first + 1) / days) * 100}% - 6px)` }" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
-            <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner /><span class="truncate">{{ b.entry.title }}</span>
+            <EntryMark :entry="b.entry" /><span class="truncate">{{ b.entry.title }}</span>
             <span v-if="b.ends && !b.entry.locked && b.entry.item?.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, 'stretch', b.entry)" />
           </button>
           <div v-if="ghost?.bar" class="pointer-events-none absolute bottom-1 z-10 h-[22px] rounded-4 border border-dashed border-outline-gray-5 bg-surface-gray-3 opacity-90" :style="{ insetInlineStart: `calc(${((ghost.day - first) / days) * 100}% + 2px)`, width: `calc(${((ghost.last - ghost.day + 1) / days) * 100}% - 6px)` }" />
@@ -182,8 +180,8 @@ onUnmounted(stop);
         <div class="pointer-events-none absolute inset-x-0 bottom-0 bg-surface-gray-1" :style="{ top: `${(toMinutes(settings.day_end) / 60) * HOUR}px` }" />
         <div v-for="h in 23" :key="h" class="pointer-events-none absolute inset-x-0 h-px bg-surface-gray-3" :style="{ top: `${h * HOUR}px` }" />
         <div v-for="c in byDay" :key="c.day" class="relative border-s border-outline-gray-1" @pointerdown.self="press($event, 'add')" @click.self="tap">
-          <button v-for="b in c.blocks" :key="b.entry.key" type="button" class="pl-event lap absolute p-0.5 pe-1" :class="{ over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: dragged?.key === b.entry.key, 'rounded-t-none': !b.begins, 'rounded-b-none': !b.ends }" :style="place(b)" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
-            <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner :class="lines(b) > 1 && 'mt-0.5 !self-start'" />
+          <button v-for="b in c.blocks" :key="b.entry.key" type="button" class="pl-event lap absolute p-0.5 pe-1" :class="{ over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, todo: b.entry.todo, away: dragged?.key === b.entry.key, 'rounded-t-none': !b.begins, 'rounded-b-none': !b.ends }" :style="place(b)" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="labelOf(b.entry)" @pointerdown="press($event, 'move', b.entry)" @click="show($event, b.entry)">
+            <EntryMark :entry="b.entry" :class="lines(b) > 1 && 'mt-0.5 !self-start'" />
             <span class="min-w-0 flex-1 overflow-hidden" :class="lines(b) === 1 && 'flex items-baseline gap-1.5'">
               <span class="text-sm-medium !leading-4" :class="lines(b) > 2 ? 'line-clamp-2 break-words' : 'block truncate'">{{ b.entry.title }}</span>
               <span v-if="lines(b) > 1" class="block truncate text-xs leading-4 text-ink-gray-6">{{ clockRange(b.entry.from, b.entry.to) }}</span>

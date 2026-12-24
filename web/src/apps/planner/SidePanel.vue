@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Button, toast } from 'frappe-ui';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { patch } from '../../api.ts';
 import CalendarDialog from './CalendarDialog.vue';
 import { google, googleState, syncNow } from './google.ts';
 import GoogleRow from './GoogleRow.vue';
 import { calendars, meta, reloadMeta, settings } from './meta.ts';
 import MiniMonth from './MiniMonth.vue';
-import { base, type Calendar } from './types.ts';
+import { others } from './others.ts';
+import { base, type Calendar, type Settings } from './types.ts';
 
 defineProps<{ day: number; from: number; to: number }>();
 const emit = defineEmits<{ pick: [number] }>();
@@ -17,10 +18,18 @@ async function show(ids: number[], visible: boolean) {
   meta.value!.calendars.forEach((c) => { if (ids.includes(c.id)) c.visible = visible; });
   try { await Promise.all(ids.map((id) => patch(`${base}/calendars/${id}`, { visible }))); } catch (e) { toast.error((e as Error).message); await reloadMeta(); }
 }
-async function showTasks(show_tasks: boolean) {
-  meta.value!.settings.show_tasks = show_tasks;
-  try { await patch(`${base}/settings`, { show_tasks }); } catch (e) { toast.error((e as Error).message); await reloadMeta(); }
+async function keep(choice: Partial<Settings>) {
+  Object.assign(meta.value!.settings, choice);
+  try { await patch(`${base}/settings`, choice); } catch (e) { toast.error((e as Error).message); await reloadMeta(); }
 }
+/** What is not an event: tasks, and what other apps have. */
+const extras = computed(() => {
+  const { show_tasks, hidden_apps } = settings.value;
+  return [{ name: 'Tasks', on: show_tasks, turn: () => keep({ show_tasks: !show_tasks }) }, ...others.value.map(({ id, days }) => {
+    const on = !hidden_apps.includes(id);
+    return { name: days, on, turn: () => keep({ hidden_apps: on ? [...hidden_apps, id] : hidden_apps.filter((x) => x !== id) }) };
+  })];
+});
 const look = () => { void syncNow().catch((e) => toast.error(e.message)); };
 const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text-start text-base text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3';
 </script>
@@ -43,9 +52,9 @@ const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text
           </button>
           <Button variant="ghost" icon="lucide-pencil" :label="`Change ${c.name}`" class="opacity-0 focus-visible:opacity-100 group-hover:opacity-100" @click="editing = { calendar: c }" />
         </li>
-        <li class="flex rounded-4 hover:bg-surface-gray-2">
-          <button type="button" role="checkbox" :aria-checked="settings.show_tasks" :class="row" @click="showTasks(!settings.show_tasks)">
-            <span class="grid size-4 shrink-0 place-items-center rounded-full border-2" :class="settings.show_tasks ? 'border-transparent bg-surface-gray-7' : 'border-outline-gray-4'"><span v-if="settings.show_tasks" class="lucide-check size-3 text-ink-base" aria-hidden="true" /></span>Tasks
+        <li v-for="x in extras" :key="x.name" class="flex rounded-4 hover:bg-surface-gray-2">
+          <button type="button" role="checkbox" :aria-checked="x.on" :class="row" @click="x.turn">
+            <span class="grid size-4 shrink-0 place-items-center rounded-full border-2" :class="x.on ? 'border-transparent bg-surface-gray-7' : 'border-outline-gray-4'"><span v-if="x.on" class="lucide-check size-3 text-ink-base" aria-hidden="true" /></span>{{ x.name }}
           </button>
         </li>
       </ul>

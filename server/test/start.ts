@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, before } from 'node:test';
 
 export const origin = { url: '' };
-let cookie = '';
+export let cookie = '';
 
 export async function call(method: string, path: string, body?: unknown) {
   const r = await fetch(origin.url + path, { method, headers: { 'x-pa': '1', cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });

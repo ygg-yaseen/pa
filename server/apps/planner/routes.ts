@@ -8,6 +8,7 @@ import { between, changeEvent, createEvent, mayWrite, removeEvent, search } from
 import { habitRouter } from './habits.ts';
 import { listen, tell } from './live.ts';
 import { noteRouter, searchNotes } from './notes.ts';
+import { daysOf, others } from './others.ts';
 import { reminders } from './reminders.ts';
 import type { When } from './series.ts';
 import { readSettings, writeSettings } from './settings.ts';
@@ -59,13 +60,13 @@ const calendarBody = z.object({
 /* ---------- everything the screens share ---------- */
 
 router.get('/meta', async (req, res) => {
-  const [calendars, settings, own, google] = await Promise.all([
+  const [calendars, settings, own, google, more] = await Promise.all([
     req.db.query('select id, name, color, visible, writable, reminders, google_id from pl_calendar order by writable desc, id'),
-    readSettings(req.db), lists(req.db), req.db.query('select email, problem, message from pl_google where refresh is not null'),
+    readSettings(req.db), lists(req.db), req.db.query('select email, problem, message from pl_google where refresh is not null'), others(req.db),
   ]);
   const usable = calendars.rows.filter((c) => c.writable);
   const chosen = usable.find((c) => c.id === settings.default_calendar) ?? usable[0];
-  res.json({ calendars: calendars.rows, lists: own, google: google.rows[0] ?? null, settings: { ...settings, default_calendar: chosen?.id ?? null } });
+  res.json({ calendars: calendars.rows, lists: own, others: more.map((a) => ({ id: a.id, name: a.name, days: a.days!.name })), google: google.rows[0] ?? null, settings: { ...settings, default_calendar: chosen?.id ?? null } });
 });
 router.patch('/settings', async (req, res) => {
   await writeSettings(req.db, req.body);
@@ -129,6 +130,11 @@ router.get('/events', async (req, res) => {
   const days = dayOf(q.to) - dayOf(q.from);
   if (days < 0 || days > 400) throw new HttpError(400, 'Choose a shorter time');
   res.json(await between(req.db, q.from, q.to, q.zone));
+});
+/** What PA's other apps have, such as card payments that are due. */
+router.get('/days', async (req, res) => {
+  const { from, to } = z.object({ from: date.optional(), to: date }).parse(req.query);
+  res.json(await daysOf(req.db, from ?? null, to));
 });
 router.get('/search', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);

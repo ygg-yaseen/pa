@@ -7,13 +7,13 @@ import { useQuery } from '../../query.ts';
 import { isMobile, slim } from '../../session.ts';
 import Agenda from './Agenda.vue';
 import { addMonth, dateOf, dayOf, monthBegin, say, spanOf, todayDay, weekBegin, ymd } from './dates.ts';
-import { useEntries } from './entries.ts';
+import { entryOf, openCard, useEntries } from './entries.ts';
 import MonthGrid from './MonthGrid.vue';
 import { calendarOf } from './meta.ts';
 import SidePanel from './SidePanel.vue';
 import TaskTray from './TaskTray.vue';
 import TimeGrid from './TimeGrid.vue';
-import { anyOpen, detail, editing, itemKey, makeWay, newEvent, searching, taskForm, wanted } from './ui.ts';
+import { anyOpen, editing, itemKey, makeWay, newEvent, searching, taskForm, wanted } from './ui.ts';
 
 type View = 'day' | 'week' | 'month' | 'agenda';
 const names: Record<View, string> = { day: 'Day', week: 'Week', month: 'Month', agenda: 'List' };
@@ -65,7 +65,7 @@ watch([wanted, data], async () => {
   const el = [...document.querySelectorAll<HTMLElement>('[data-key]')].find((x) => x.dataset.key === itemKey(item)) ?? document.querySelector(`[data-day="${spanOf(item).day}"]`); // a full day in the month hides some
   if (!el) return;
   el.scrollIntoView({ block: 'nearest' });
-  detail.value = { key: itemKey(item), item, task: null, el };
+  openCard(entryOf(item), el);
 }, { flush: 'post', immediate: true });
 
 /** The small month and the calendars stand in PA's sidebar, or behind a button where there is none. */

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { Pool } from 'pg';
 import { z } from 'zod';
 import { control, createDatabase, dropDatabase, migrate, names, openPool } from './db.ts';
 import { hashPassword, openWithPassword, sealWithPassword, verifyPassword } from './crypto.ts';
@@ -136,27 +137,33 @@ api.get('/me', async (req, res) => {
   });
 });
 
+const daysChanged = (db: Pool) => apps.forEach((a) => a.daysChanged?.(db));
+
 api.post('/apps/:id/enable', async (req, res) => {
   const app = apps.find((a) => a.id === req.params.id && a.router);
   if (!app) throw new HttpError(404, 'This app is not available yet');
   await migrate(req.db, app.id, app.migrations ?? []);
   await req.db.query('insert into pa_app(id,enabled) values ($1,true) on conflict (id) do update set enabled=true', [app.id]);
   app.start?.(req.db);
+  if (app.days) daysChanged(req.db);
   res.json({ ok: true });
 });
 
 /** Turning an app off hides it and blocks its API; its data stays. */
 api.post('/apps/:id/disable', async (req, res) => {
   await req.db.query('update pa_app set enabled=false where id=$1', [req.params.id]);
-  await apps.find((a) => a.id === req.params.id)?.stop?.(req.db);
+  const app = apps.find((a) => a.id === req.params.id);
+  await app?.stop?.(req.db);
+  if (app?.days) daysChanged(req.db);
   res.json({ ok: true });
 });
 
 for (const app of apps) {
   if (!app.router) continue;
-  api.use(`/apps/${app.id}`, async (req, _res, next) => {
+  api.use(`/apps/${app.id}`, async (req, res, next) => {
     const { rowCount } = await req.db.query('select 1 from pa_app where id=$1 and enabled', [app.id]);
     if (!rowCount) throw new HttpError(403, `Enable ${app.name} in the App Store first`);
+    if (app.days && req.method !== 'GET') res.on('finish', () => daysChanged(req.db));
     next();
   }, app.router);
 }

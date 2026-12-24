@@ -1,6 +1,5 @@
-const full = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
+export { money } from '../../shared/money.ts';
 const whole = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
-export const money = (n: number) => full.format(n || 0);
 export const money0 = (n: number) => whole.format(Math.round(n) || 0);
 export function short(n: number) {
   const a = Math.abs(n);

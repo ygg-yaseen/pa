@@ -3,7 +3,7 @@ import { ref, shallowRef } from 'vue';
 import { del, patch, post } from '../../api.ts';
 import { minutesOf, now, timed, todayDay } from './dates.ts';
 import { bump, settings } from './meta.ts';
-import { base, type Item, type Scope, type TopTask, type When } from './types.ts';
+import { type AppDay, base, type Item, type Scope, type TopTask, type When } from './types.ts';
 
 /** What can be sent for an event. */
 export type EventBody = { calendar_id: number; title: string; notes: string | null; location: string | null; when: When; rule: string | null; color: number | null; busy: boolean; reminders: number[] | null };
@@ -14,7 +14,7 @@ export type Start = Partial<Omit<EventBody, 'when'>> & { when: When };
 export type TaskBody = { list_id: number; title: string; notes: string | null; due: string | null; due_time: string | null; minutes: number | null; priority: number; rule: string | null; reminders: number[] | null; steps: { id?: number; title: string; done: boolean }[] };
 
 /** Everything that opens over a page. EventLayer.vue shows it, any screen may ask for it. */
-export const detail = shallowRef<{ key: string; item: Item | null; task: TopTask | null; el: Element } | null>(null); // the card beside an event or a task
+export const detail = shallowRef<{ key: string; item: Item | null; task: TopTask | null; other: AppDay | null; el: Element } | null>(null); // the card beside an event, a task or something from another app
 export const taskForm = shallowRef<{ task?: TopTask; start?: Partial<TaskBody> } | null>(null);
 export const searching = ref(false);
 /** A found event, which the calendar opens once its day is on the page. */

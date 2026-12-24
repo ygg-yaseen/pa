@@ -48,6 +48,8 @@ export function nearText(day: number) {
   const gap = day - todayDay();
   return gap === 0 ? 'Today' : gap === 1 ? 'Tomorrow' : gap === -1 ? 'Yesterday' : gap > 1 && gap < 7 ? say(day, { weekday: 'long' }) : dayText(day);
 }
+/** The same in the middle of a sentence. */
+export const nearby = (day: number) => nearText(day).replace(/^(To|Yes)/, (w) => w.toLowerCase());
 export const weekBegin = (day: number) => day - ((weekday(day) - settings.value.week_start + 7) % 7);
 export const monthBegin = (day: number) => { const { y, m } = ymd(day); return Date.UTC(y, m, 1) / DAY; };
 export const addMonth = (day: number, n: number) => {

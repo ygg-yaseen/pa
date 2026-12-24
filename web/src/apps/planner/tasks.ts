@@ -1,7 +1,7 @@
 import { toast } from 'frappe-ui';
 import { computed, ref, watch } from 'vue';
 import { del, patch, post, useGet } from '../../api.ts';
-import { clock, dateOf, dayOf, dayText, nearText, spanOf, timed, toClock, todayDay, toMinutes, whole } from './dates.ts';
+import { clock, dateOf, dayOf, dayText, nearby, nearText, spanOf, timed, toClock, todayDay, toMinutes, whole } from './dates.ts';
 import { changes } from './meta.ts';
 import { base, type Task, type TopTask, type When } from './types.ts';
 import { changed, moving, type TaskBody } from './ui.ts';
@@ -67,7 +67,7 @@ export const tick = (t: Task) => tell(async () => {
   ticked.value = new Map(ticked.value).set(t.id, done);
   try {
     const r = await post<Answer & { next: string | null }>(`${base}/tasks/${t.id}/done`, { done, today: dateOf(todayDay()) });
-    changed(!done ? 'Back on the list' : r.next ? `Done. The next one is ${nearText(dayOf(r.next)).replace(/^To/, 'to')}` : 'Done', r);
+    changed(!done ? 'Back on the list' : r.next ? `Done. The next one is ${nearby(dayOf(r.next))}` : 'Done', r);
   } catch (e) { const back = new Map(ticked.value); back.delete(t.id); ticked.value = back; throw e; }
 });
 /** Moves a task to another place on the calendar. */
@@ -75,8 +75,8 @@ export const planTask = async (t: Task, when: When) => {
   moving.value = { key: taskKey(t), when };
   if (!(await tell(() => changeTask(t, planOf(when, t.minutes), 'Moved')))) moving.value = null;
 };
-export const putOn = (t: Task, day: number | null) => tell(() => changeTask(t, { due: day === null ? null : dateOf(day) }, day === null ? 'Has no day now' : `Moved to ${nearText(day).replace(/^To/, 'to')}`));
-export const putAllOn = (list: Task[], day: number) => tell(async () => { changed(`${list.length === 1 ? 'Moved' : `${list.length} tasks moved`} to ${nearText(day).replace(/^To/, 'to')}`, await post<Answer>(`${base}/tasks/move`, { ids: list.map((t) => t.id), due: dateOf(day) })); });
+export const putOn = (t: Task, day: number | null) => tell(() => changeTask(t, { due: day === null ? null : dateOf(day) }, day === null ? 'Has no day now' : `Moved to ${nearby(day)}`));
+export const putAllOn = (list: Task[], day: number) => tell(async () => { changed(`${list.length === 1 ? 'Moved' : `${list.length} tasks moved`} to ${nearby(day)}`, await post<Answer>(`${base}/tasks/move`, { ids: list.map((t) => t.id), due: dateOf(day) })); });
 export const moveTo = (t: Task, list_id: number, name: string) => tell(() => changeTask(t, { list_id }, `Moved to ${name}`));
 export const placeTask = (t: Task, list_id: number, before: number | null) => tell(async () => { changed('Moved', await post<Answer>(`${base}/tasks/${t.id}/place`, { list_id, before })); });
 export const removeTask = (t: Task) => tell(async () => { changed('Deleted', await del<Answer>(`${base}/tasks/${t.id}`)); });

@@ -2,10 +2,14 @@ export const base = '/apps/planner';
 
 /** `google_id`: it is one of Google's; the others are only in PA. */
 export type Calendar = { id: number; name: string; color: string; visible: boolean; writable: boolean; reminders: number[]; google_id: string | null };
-export type Settings = { week_start: number; clock: '12' | '24'; day_start: string; day_end: string; length: number; default_calendar: number | null; show_tasks: boolean; task_reminder: string | null };
+export type Settings = { week_start: number; clock: '12' | '24'; day_start: string; day_end: string; length: number; default_calendar: number | null; show_tasks: boolean; hidden_apps: string[]; task_reminder: string | null };
 /** A list of tasks. `open`: how many are still to do. */
 export type List = { id: number; name: string; color: string; open: number };
-export type Meta = { calendars: Calendar[]; lists: List[]; settings: Settings };
+/** `days`: what those of its things are called that belong on a calendar. */
+export type OtherApp = { id: string; name: string; days: string };
+/** Something another app of PA has on a day, such as a card payment that is due. */
+export type AppDay = { app: string; key: string; day: string; title: string; value: string; text: string; color: string; done: { word: string; day: string } | null; path: string };
+export type Meta = { calendars: Calendar[]; lists: List[]; others: OtherApp[]; settings: Settings };
 
 /** Dates for all-day events, the last day included; moments in time for the others. */
 export type When = { all_day: boolean; start: string; end: string; time_zone: string };

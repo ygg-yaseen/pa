@@ -1,6 +1,7 @@
 import type { PaApp } from '../registry.ts';
 import { outside } from './google-routes.ts';
 import { startSync, stopSync } from './google/sync.ts';
+import { tell } from './live.ts';
 import { router } from './routes.ts';
 import { migrations } from './schema.ts';
 
@@ -13,5 +14,6 @@ export const planner: PaApp = {
   outside,
   start: startSync,
   stop: stopSync,
+  daysChanged: (db) => tell(db, { meta: true, events: true }),
   migrations,
 };

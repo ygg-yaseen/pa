@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Popover } from 'frappe-ui';
 import { computed, onMounted, onUnmounted, ref, shallowRef, useTemplateRef } from 'vue';
-import { clock, clockRange, dateOf, dayText, monthBegin, say, shortClock, spanOf, timed, todayDay, weekBegin, whole, ymd } from './dates.ts';
+import { clock, dateOf, monthBegin, say, shortClock, spanOf, timed, todayDay, weekBegin, whole, ymd } from './dates.ts';
 import { useZone } from './carry.ts';
-import { DRAFT, draftEntry, type Entry, moveEntry } from './entries.ts';
+import { DRAFT, draftEntry, type Entry, isOpen, labelOf, moveEntry, openCard } from './entries.ts';
+import EntryMark from './EntryMark.vue';
 import { byPlace, fit, lanes } from './layout.ts';
-import TaskCheck from './TaskCheck.vue';
 import { planTask, whenOf } from './tasks.ts';
-import { anyOpen, detail, draft } from './ui.ts';
+import { anyOpen, draft } from './ui.ts';
 
 /** A whole month. Drag over days to add, an event to another day to move it. */
 const props = defineProps<{ day: number; entries: Entry[]; weeks: number }>();
@@ -29,8 +29,6 @@ const rows = computed(() => Array.from({ length: props.weeks }, (_, w) => {
   return { first, days: Array.from({ length: 7 }, (_, i) => first + i), ...fit(lanes(all.value, first, 7), 7, room.value) };
 }));
 const names = computed(() => rows.value[0].days.map((d) => ({ long: say(d, { weekday: 'long' }), short: say(d, { weekday: 'short' }) })));
-const label = (e: Entry) => `${e.task ? (e.over ? 'Done: ' : 'Task: ') : ''}${e.title}, ${e.bar ? '' : `${clockRange(e.from, e.to)}, `}${dayText(e.day)}`;
-const isOpen = (e: Entry) => detail.value?.key === e.key;
 const full = ref<number | null>(null); // the day whose hidden events are listed
 const ofDay = (d: number) => all.value.filter((e) => e.day <= d && e.last >= d).sort(byPlace);
 
@@ -88,10 +86,9 @@ useZone({
   drop(task) { if (over.value) void planTask(task, whenOf({ ...task, due: dateOf(over.value.first) })); },
 });
 function tap(e: MouseEvent, day: number) { if ((e as PointerEvent).pointerType === 'touch' && !anyOpen()) emit('day', day); }
-const card = ({ key, item, task }: Entry, el: Element) => { detail.value = { key, item, task, el }; };
-function show(e: MouseEvent, entry: Entry) { if (!justDragged && entry.key !== DRAFT) card(entry, e.currentTarget as Element); }
+function show(e: MouseEvent, entry: Entry) { if (!justDragged && entry.key !== DRAFT) openCard(entry, e.currentTarget as Element); }
 /** From the list of a full day: that list closes, so the card stands beside the day instead. */
-function showFrom(entry: Entry, day: number) { const el = grid.value?.querySelector(`[data-day="${day}"]`); full.value = null; if (el) card(entry, el); }
+function showFrom(entry: Entry, day: number) { const el = grid.value?.querySelector(`[data-day="${day}"]`); full.value = null; if (el) openCard(entry, el); }
 onUnmounted(() => { stop(); watcher.disconnect(); });
 </script>
 <template>
@@ -105,13 +102,13 @@ onUnmounted(() => { stop(); watcher.disconnect(); });
             <template #trigger><button type="button" class="absolute inset-x-1 truncate rounded-4 px-1 text-start text-xs-medium text-ink-gray-6 hover:bg-surface-gray-3" :style="{ top: `${TOP + (room - 1) * LANE}px`, height: `${LANE - 2}px` }">+{{ row.more[i] }}<span class="hidden sm:inline"> more</span></button></template>
             <div class="flex w-64 flex-col gap-1 p-3">
               <h3 class="pb-1 text-base-semibold">{{ say(d, { weekday: 'long', day: 'numeric', month: 'long' }) }}</h3>
-              <button v-for="e in ofDay(d)" :key="e.key" type="button" class="pl-event h-7 items-center p-1 pe-2 text-sm-medium" :class="{ over: e.over, free: e.free, task: e.task }" :style="{ '--hex': e.hex }" @click="showFrom(e, d)"><TaskCheck v-if="e.task" :task="e.task" inner /><span class="min-w-0 flex-1 truncate">{{ e.title }}</span><span v-if="!e.bar" class="text-xs text-ink-gray-6">{{ clock(e.from) }}</span></button>
+              <button v-for="e in ofDay(d)" :key="e.key" type="button" class="pl-event h-7 items-center p-1 pe-2 text-sm-medium" :class="{ over: e.over, free: e.free, todo: e.todo }" :style="{ '--hex': e.hex }" @click="showFrom(e, d)"><EntryMark :entry="e" /><span class="min-w-0 flex-1 truncate">{{ e.title }}</span><span v-if="!e.bar" class="text-xs text-ink-gray-6">{{ clock(e.from) }}</span></button>
             </div>
           </Popover>
         </div>
-        <button v-for="b in row.shown" :key="b.entry.key" type="button" class="pl-event absolute h-5 items-center px-0.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, task: b.entry.task, away: over?.entry?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="label(b.entry)"
+        <button v-for="b in row.shown" :key="b.entry.key" type="button" class="pl-event absolute h-5 items-center px-0.5 text-sm-medium" :class="{ 'on-past': !b.begins, 'goes-on': !b.ends, over: b.entry.over, free: b.entry.free, open: isOpen(b.entry), new: b.entry.key === DRAFT, todo: b.entry.todo, away: over?.entry?.key === b.entry.key }" :data-key="b.entry.key" :data-draft="b.entry.key === DRAFT ? '' : undefined" :aria-label="labelOf(b.entry)"
           :style="{ '--hex': b.entry.hex, top: `${TOP + b.lane * LANE}px`, insetInlineStart: `calc(${(b.first / 7) * 100}% + 3px)`, width: `calc(${((b.last - b.first + 1) / 7) * 100}% - 6px)` }" @pointerdown="press($event, b.entry)" @click="show($event, b.entry)">
-          <TaskCheck v-if="b.entry.task" :task="b.entry.task" inner /><span class="min-w-0 flex-1 truncate">{{ b.entry.title }}</span>
+          <EntryMark :entry="b.entry" /><span class="min-w-0 flex-1 truncate">{{ b.entry.title }}</span>
           <span v-if="b.begins && !b.entry.when.all_day" class="pl-time shrink-0 pe-0.5 text-xs text-ink-gray-6"><span class="short">{{ shortClock(b.entry.from) }}</span><span class="long">{{ clock(b.entry.from) }}</span></span>
           <span v-if="b.ends && !b.entry.locked && b.entry.item?.all_day" class="absolute inset-y-0 end-0 w-2 cursor-ew-resize" @pointerdown.stop="press($event, b.entry, true)" />
         </button>
