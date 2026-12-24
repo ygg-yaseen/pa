@@ -20,6 +20,8 @@ const NTH = '(?:st|nd|rd|th)', ORDER: Record<string, number> = { first: 1, secon
 const HALVES: Record<string, number> = { morning: 9 * 60, afternoon: 14 * 60, evening: 18 * 60, night: 20 * 60 };
 const DONE = '\0'; // stands where something was understood
 const END = `(?=[\\s${DONE},;.!?]*$)`; // nothing but understood words after it
+/** A clock time or a part of the day comes next. "sat 9am" is a day, "sat nav" is not. */
+const THEN = '(?=,?\\s*(?:(?:at|@|from)\\s*\\d|\\d{1,2}(?:[:.]\\d\\d)?\\s*[ap]\\.?m(?!\\p{L})|\\d{1,2}:\\d\\d|\\d{1,2}\\s*(?:-|–|to)\\s*\\d{1,2}(?::\\d\\d|\\s*[ap]\\.?m(?!\\p{L}))|(?:noon|midday|morning|afternoon|evening|night)(?!\\p{L})))';
 
 const number = (s: string) => NUMBERS[s.toLowerCase()] ?? Number(s);
 const monthOf = (s: string) => MONTHS.indexOf(s.slice(0, 3).toLowerCase());
@@ -43,33 +45,45 @@ function nextDate(d: number, today: number): number | null {
   return null;
 }
 
+/** A weekday by itself. "mon-wed" and "sat or sun" are not one day, so they stay in the title. */
+const NEXT = '(?:\\s*(?:-|–|to|or|and|&|,|/|\\+)\\s*|\\s+)', solo = (names: string) => `(?<!(?:${NAME})${NEXT})(?<w>${names})(?!${NEXT}(?:${NAME})(?!\\p{L}))`;
+
 type Found = { from: number; to: number; day: number; time?: number };
 /** Every date in a text. */
 function dates(text: string, today: number): Found[] {
   const out: Found[] = [], nextMonday = today - ((weekday(today) + 6) % 7) + 7, saturday = today + (weekday(today) === 0 ? 0 : 6 - weekday(today));
   const each = (body: string, read: (g: Groups) => number | null, time?: number) => {
-    for (const m of text.matchAll(re(`(?:(?:on|by|due|before|from|starting|for|this)\\s+)?(?:${body})`))) {
+    for (const m of text.matchAll(re(`(?:(?:on|by|due|before|from|starting|for|this|(?:this )?coming)\\s+)?(?:${body})`))) {
       const day = read(m.groups ?? {});
       if (day !== null) out.push({ from: m.index, to: m.index + m[0].length, day, time });
     }
   };
+  /** A date may have its weekday beside it: "Fri, 25 Dec" or "25 Dec (Fri)". */
+  const exact = (body: string, read: (g: Groups) => number | null) => {
+    each(`(?:(?:${NAME}),?\\s+)?${body}`, read);
+    each(`${body},?\\s+\\(?(?<w>${NAME})\\)?`, (g) => { const day = read(g); return day !== null && weekday(day) === dayNamed(g.w!) ? day : null; });
+  };
   each('today', () => today); each('tonight', () => today, HALVES.night); each('tomorrow|tmrw|tmr', () => today + 1); each('(?:the )?day after tomorrow', () => today + 2);
   each('eod|end of (?:the )?day', () => today, 18 * 60); each('eow|end of (?:the )?week', () => nextMonday - 3 + (nextMonday - 3 < today ? 7 : 0));
-  each('eom|end of (?:the )?month', () => addMonths(today - ymd(today).d + 1, 1) - 1);
-  each('(?<y>\\d{4})-(?<m>\\d\\d)-(?<d>\\d\\d)', (g) => dated(Number(g.d), Number(g.m) - 1, g.y, today));
-  each(`(?:the )?(?<d>\\d{1,2})${NTH}?(?: of)?[ -](?<m>${MONTH})(?:,?[ -](?<y>\\d{4}))?`, (g) => dated(Number(g.d), monthOf(g.m!), g.y, today));
-  each(`(?<m>${MONTH}) (?<d>\\d{1,2})${NTH}?(?:,? (?<y>\\d{4}))?`, (g) => dated(Number(g.d), monthOf(g.m!), g.y, today));
-  each('(?<d>\\d{1,2})[/.-](?<m>\\d{1,2})[/.-](?<y>\\d{4}|\\d\\d)', (g) => dated(Number(g.d), Number(g.m) - 1, g.y, today) ?? dated(Number(g.m), Number(g.d) - 1, g.y, today));
-  for (const body of ['(?:on|by|due|before) (?<d>\\d{1,2})/(?<m>\\d{1,2})', `(?<d>\\d{1,2})/(?<m>\\d{1,2})${END}`]) each(body, (g) => dated(Number(g.d), Number(g.m) - 1, undefined, today) ?? dated(Number(g.m), Number(g.d) - 1, undefined, today));
-  each(`(?:the )?(?<d>\\d{1,2})${NTH}${END}`, (g) => nextDate(Number(g.d), today));
-  each(`in (?<n>${NUMBER}) (?<u>day|week|month|year)s?`, (g) => { const n = number(g.n!); return g.u === 'day' ? today + n : g.u === 'week' ? today + 7 * n : addMonths(today, g.u === 'month' ? n : 12 * n); });
+  const end = (y: number, m: number) => dayAt(y, m + 1, 1) - 1;
+  each('eom|end of (?:the )?month', () => end(ymd(today).y, ymd(today).m));
+  each(`end of (?<m>${MONTH})`, (g) => { const m = monthOf(g.m!), y = ymd(today).y; return end(y, m) < today ? end(y + 1, m) : end(y, m); });
+  exact('(?<y>\\d{4})-(?<m>\\d\\d)-(?<d>\\d\\d)', (g) => dated(Number(g.d), Number(g.m) - 1, g.y, today));
+  exact(`(?:the )?(?<d>\\d{1,2})${NTH}?(?: of)?[ -](?<m>${MONTH})(?:,?[ -](?<y>\\d{4}))?`, (g) => dated(Number(g.d), monthOf(g.m!), g.y, today));
+  exact(`(?<m>${MONTH}) (?<d>\\d{1,2})${NTH}?(?:,? (?<y>\\d{4}))?`, (g) => dated(Number(g.d), monthOf(g.m!), g.y, today));
+  exact('(?<d>\\d{1,2})[/.-](?<m>\\d{1,2})[/.-](?<y>\\d{4}|\\d\\d)', (g) => dated(Number(g.d), Number(g.m) - 1, g.y, today) ?? dated(Number(g.m), Number(g.d) - 1, g.y, today));
+  for (const body of ['(?:on|by|due|before) (?<d>\\d{1,2})/(?<m>\\d{1,2})', `(?<d>\\d{1,2})/(?<m>\\d{1,2})(?:${END}|${THEN})`]) exact(body, (g) => dated(Number(g.d), Number(g.m) - 1, undefined, today) ?? dated(Number(g.m), Number(g.d) - 1, undefined, today));
+  exact(`(?:the )?(?<d>\\d{1,2})${NTH}(?:${END}|${THEN})`, (g) => nextDate(Number(g.d), today)); each(`on (?<d>\\d{1,2})${THEN}`, (g) => nextDate(Number(g.d), today));
+  each(`(?:in|after) (?<n>${NUMBER}) (?<u>day|week|month|year)s?`, (g) => { const n = number(g.n!); return g.u === 'day' ? today + n : g.u === 'week' ? today + 7 * n : addMonths(today, g.u === 'month' ? n : 12 * n); });
   each('next week', () => nextMonday); each('next month', () => addMonths(today - ymd(today).d + 1, 1));
   each('(?:the )?weekend', () => saturday); each('next weekend', () => saturday + (weekday(saturday) === 0 ? 6 : 7));
   const nearest = (name: string) => today + (((dayNamed(name) - weekday(today) + 7) % 7) || 7);
-  each(`(?<w>${LONG})`, (g) => nearest(g.w!)); each(`(?<w>${NAME})${END}`, (g) => nearest(g.w!));
-  each(`next (?<w>${NAME})`, (g) => nextMonday + ((dayNamed(g.w!) + 6) % 7));
-  for (const m of text.matchAll(re(`(?:on|by|due|before|this) (?<w>${NAME})`))) out.push({ from: m.index, to: m.index + m[0].length, day: nearest(m.groups!.w) });
-  return out;
+  each(solo(LONG), (g) => nearest(g.w!)); each(`${solo(NAME)}(?:${END}|${THEN})`, (g) => nearest(g.w!)); each(`(?<=^\\s*)(?<w>${NAME})(?=:\\s)`, (g) => nearest(g.w!));
+  each(`next ${solo(NAME)}`, (g) => nextMonday + ((dayNamed(g.w!) + 6) % 7));
+  for (const m of text.matchAll(re(`(?:on|by|due|before|this|(?:this )?coming) ${solo(NAME)}`))) out.push({ from: m.index, to: m.index + m[0].length, day: nearest(m.groups!.w) });
+  // "from 10 jan to 15 jan" and "today or tomorrow" are not one day either.
+  const link = /^\s*(?:-|–|to|or|and|&)\s*$/i, beside = (a: Found, b: Found) => (a.to <= b.from && link.test(text.slice(a.to, b.from))) || (b.to <= a.from && link.test(text.slice(b.to, a.from)));
+  return out.filter((a) => !out.some((b) => beside(a, b)) && !/\d(?:st|nd|rd|th)?\s*(?:-|–|to|and|&)\s*$/i.test(text.slice(0, a.from)));
 }
 /** Of several dates the last one counts, and of two that end together the longer one. */
 const lastOf = (list: Found[]) => list.sort((a, b) => b.to - a.to || a.from - b.from)[0];
@@ -80,6 +94,13 @@ function clockOf(h: string, m: string | undefined, half: string | undefined, gue
   if (min > 59) return null;
   if (half) return hour >= 1 && hour <= 12 ? ((hour % 12) + (/^p/i.test(half) ? 12 : 0)) * 60 + min : null;
   return hour > 23 ? null : (guess && hour >= 1 && hour < 8 ? hour + 12 : hour) * 60 + min;
+}
+
+/** 8 in the evening, 9 at night. Null for the small hours: whose night is that? */
+function clockIn(h: string, m: string | undefined, half: string): number | null {
+  const hour = Number(h), min = Number(m ?? 0), night = /night/i.test(half);
+  if (hour < 1 || hour > 23 || min > 59 || (night && (hour < 5 || hour === 12))) return null;
+  return (hour < 12 && !/morning/i.test(half) ? hour + 12 : hour) * 60 + min;
 }
 
 export function readQuick(line: string, { today, now, day = today, lists = [], skip = [] }: Setting): Quick {
@@ -115,12 +136,13 @@ export function readQuick(line: string, { today, now, day = today, lists = [], s
       const days = span ? Array.from({ length: ((dayNamed(span[2]) - dayNamed(span[1]) + 7) % 7) + 1 }, (_, i) => (dayNamed(span[1]) + i) % 7) : (s.match(new RegExp(`${NAME}`, 'gi')) ?? []).map(dayNamed);
       return [...new Set(days)].sort((a, b) => a - b).map((day) => ({ nth: 0, day }));
     };
-    const some = `(?:${NAME})(?:s)?(?:\\s*(?:,\\s*and|,|and|&|\\+|-|–|to)\\s*(?:${NAME})s?)*`, date = `(?:the )?(?:(?<d>\\d{1,2})${NTH}?|(?<end>last day))`;
+    const some = `(?:${NAME})(?:s)?(?:(?:\\s*(?:,\\s*and|,|and|&|\\+|-|–|to)\\s*|\\s+)(?:${NAME})s?)*`, date = `(?:the )?(?:(?<d>\\d{1,2})${NTH}?|(?<end>last day))`;
     const onDate = (g: Groups) => ({ byMonthDay: [g.end ? -1 : Number(g.d)] }), good = (g: Groups) => Boolean(g.end) || (Number(g.d) >= 1 && Number(g.d) <= 31);
     const each = 'every|each';
-    void (take(`(?:${each}) (?:(?:week|work|working )day)s?|(?:on )?weekdays`, () => set('WEEKLY', { byDay: several('mon-fri') }))
+    void (take(`(?:(?:${each}) ?day|daily) except (?:on )?(?<w>${some})`, (g) => { const off = several(g.w!).map((d) => d.day); set('WEEKLY', { byDay: [0, 1, 2, 3, 4, 5, 6].filter((d) => !off.includes(d)).map((day) => ({ nth: 0, day })) }); })
+      || take(`(?:${each}) (?:(?:week|work|working )day)s?|(?:on )?weekdays`, () => set('WEEKLY', { byDay: several('mon-fri') }))
       || take(`(?:${each}) weekend|(?:on )?weekends`, () => set('WEEKLY', { byDay: several('sat, sun') }))
-      || take(`(?:(?:${each}) month|monthly) on ${date}|(?:on )?${date.replace('<d>', '<d2>').replace('<end>', '<end2>')} of (?:${each}) month|(?:${each}) (?:(?<d3>\\d{1,2})${NTH}|(?<end3>last day of the month))(?! (?:${MONTH}))`, (g) => {
+      || take(`(?:(?:${each}) month|monthly) on ${date}|(?:on )?${date.replace('<d>', '<d2>').replace('<end>', '<end2>')} of (?:${each}) month|(?:${each}) (?:(?<d3>\\d{1,2})${NTH}(?: of (?:the |each |every )?month)?|(?<end3>last day of the month))(?! (?:${MONTH})| of (?:${MONTH}))`, (g) => {
         const at = { d: g.d ?? g.d2 ?? g.d3, end: g.end ?? g.end2 ?? g.end3 };
         return good(at) ? set('MONTHLY', onDate(at)) : false;
       })
@@ -138,7 +160,8 @@ export function readQuick(line: string, { today, now, day = today, lists = [], s
       })
       || take(`(?:${each}) (?:other|second) (?<w>${NAME})`, (g) => set('WEEKLY', { interval: 2, byDay: several(g.w!) }))
       || take(`(?:(?:${each}) week|weekly) on (?<w>${some})|(?:${each}) (?<w2>${some})|(?:on )?(?<w3>(?:${LONG})s(?:\\s*(?:,\\s*and|,|and|&)\\s*(?:${LONG})s)*)`, (g) => set('WEEKLY', { byDay: several((g.w ?? g.w2 ?? g.w3)!) }))
-      || take(`(?:${each}) (?<half>morning|afternoon|evening|night)`, (g) => { set('DAILY'); if (!skip.includes('time')) q.time = HALVES[g.half!.toLowerCase()]; })
+      || take(`(?:on )?(?<w>(?:${NAME})(?:(?:\\s*(?:,\\s*and|,|and|&|\\+|/)\\s*|\\s+)(?:${NAME}))+)(?:${END}|${THEN})`, (g) => set('WEEKLY', { byDay: several(g.w!) })) // "Gym mon wed fri 7am"
+      || take(skip.includes('time') ? `(?:${each}) (?:morning|afternoon|evening|night)` : `(?:${each})(?= (?:morning|afternoon|evening|night)(?!\\p{L}))`, () => set('DAILY')) // which part of the day is read below
       || take(`(?:${each}) ?day|daily`, () => set('DAILY')) || take(`(?:${each}) week|weekly`, () => set('WEEKLY'))
       || take(`(?:${each}) month|monthly`, () => set('MONTHLY')) || take(`(?:${each}) year|yearly|annually`, () => set('YEARLY')));
     if (rule) {
@@ -150,16 +173,21 @@ export function readQuick(line: string, { today, now, day = today, lists = [], s
   }
 
   // "in 20 minutes" is a time; "for 20 minutes" a length.
-  if (!skip.includes('due') && !skip.includes('time')) take(`in (?<n>${NUMBER}) (?<u>min(?:ute)?|h(?:ou)?r)s?`, (g) => { const at = now + number(g.n!) * (/^m/i.test(g.u!) ? 1 : 60); q.due = today + Math.floor(at / 1440); q.time = at % 1440; });
+  if (!skip.includes('due') && !skip.includes('time')) take(`(?:in|after) (?<n>${NUMBER}) (?<u>min(?:ute)?|h(?:ou)?r)s?`, (g) => { const at = now + number(g.n!) * (/^m/i.test(g.u!) ? 1 : 60); q.due = today + Math.floor(at / 1440); q.time = at % 1440; });
   let hint: number | undefined; // "tonight" gives an hour, unless there is an exact one
   if (!skip.includes('due') && q.due === null) {
     const found = lastOf(dates(rest, today));
-    if (found) { q.due = found.day; hint = found.time; cut(found.from, found.to); }
+    if (found) {
+      q.due = found.day; hint = found.time;
+      const night = /night$/i.test(rest.slice(found.from, found.to)) && !skip.includes('time');
+      cut(found.from, found.to - (night ? 5 : 0)); // "tonight" is today, and night
+    }
   }
   if (!skip.includes('time') && q.time === null) {
-    const HALF = '\\s*(?:[ap]m|[ap]\\.m\\.?)', at = '(?:at|@|from|by)\\s*';
-    void (take(`(?:from )?(?<h>\\d{1,2})(?:[:.](?<m>\\d\\d))?(?<a>${HALF})?\\s*(?:-|–|to|until|till)\\s*(?<h2>\\d{1,2})(?:[:.](?<m2>\\d\\d))?(?<a2>${HALF})?`, (g) => {
-      if (!g.a2 && !(g.m && g.m2)) return false;
+    const HALF = '\\s*(?:[ap]m|[ap]\\.m\\.?)', at = '(?:at|@|from|by)\\s*', part = '(?<half>morning|afternoon|evening|night)(?!\\p{L})';
+    const within = (g: Groups) => { const t = clockIn(g.h!, g.m, g.half!); if (t === null) return false; q.time = t; };
+    void (take(`(?:from )?(?<h>\\d{1,2})(?:(?<c>[:.])(?<m>\\d\\d))?(?<a>${HALF})?\\s*(?:-|–|to|until|till)\\s*(?<h2>\\d{1,2})(?:(?<c2>[:.])(?<m2>\\d\\d))?(?<a2>${HALF})?`, (g) => {
+      if (!g.a2 && !(g.m && g.m2) && g.c2 !== ':' && !(g.c === ':' && Number(g.m) % 5 === 0)) return false; // "10-10:30" is one, "2-3 lamps" and "John 3:16-18" are not
       const to = clockOf(g.h2!, g.m2, g.a2?.trim());
       let from = clockOf(g.h!, g.m, (g.a ?? g.a2)?.trim());
       if (to === null || from === null) return false;
@@ -167,12 +195,16 @@ export function readQuick(line: string, { today, now, day = today, lists = [], s
       q.time = from;
       if (!skip.includes('minutes')) q.minutes = to > from ? to - from : to + 1440 - from;
     })
+      || take(new RegExp(`(?<![\\p{L}\\p{N}.:/-])(?:${at})?(?<h>\\d{1,2})(?:[:.](?<m>\\d\\d))?\\s*(?:(?:in the|at|this)\\s+|${DONE}\\s*)${part}`, 'giu'), within)
+      || take(new RegExp(`(?<=${DONE}\\s*|(?:in the|this)\\s+)${part},?\\s*(?:${at})?(?<h>\\d{1,2})(?:[:.](?<m>\\d\\d))?(?!${HALF}|\\s*[-–:.]?\\s*[\\p{L}\\p{N}])`, 'giu'), within)
       || take(`(?:${at})?(?<h>\\d{1,2})(?:[:.](?<m>\\d\\d))?(?<a>${HALF})`, (g) => { const t = clockOf(g.h!, g.m, g.a!.trim()); if (t === null) return false; q.time = t; })
       || take(`(?:${at})?(?<h>\\d{1,2}):(?<m>\\d\\d)`, (g) => { const t = clockOf(g.h!, g.m, undefined); if (t === null) return false; q.time = t; })
       || take(`(?:at|@)\\s*(?<h>\\d{1,2})(?:\\.(?<m>\\d\\d))?(?=[\\s${DONE},;!?]*(?:$|${DONE}|for ))`, (g) => { const t = clockOf(g.h!, g.m, undefined, true); if (t === null) return false; q.time = t; })
+      || take('(?:at )?(?<w>half past|quarter past|quarter to) (?<h>\\d{1,2})', (g) => { const t = clockOf(g.h!, undefined, undefined, true); if (t === null) return false; q.time = t + (/half/i.test(g.w!) ? 30 : /past/i.test(g.w!) ? 15 : -15); })
       || take('(?:at )?(?:noon|midday)', () => { q.time = 720; })
       || take(new RegExp(`(?<=${DONE}\\s*)(?<half>morning|afternoon|evening|night)(?!\\p{L})`, 'giu'), (g) => { q.time = HALVES[g.half!.toLowerCase()]; })
       || take('(?:in the|(?<today>this)) (?<half>morning|afternoon|evening)', (g) => { q.time = HALVES[g.half!.toLowerCase()]; if (g.today) q.due ??= today; }));
+    if (q.time !== null) take(new RegExp(`(?<=${DONE}\\s*)(?:in the\\s+)?${part}`, 'giu'), () => {}); // "tomorrow evening 7 pm"
     q.time ??= hint ?? null;
   }
   if (!skip.includes('minutes') && q.minutes === null) {
@@ -188,7 +220,7 @@ export function readQuick(line: string, { today, now, day = today, lists = [], s
   if (rule) { q.rule = formatRule(rule); q.due = firstDay({ ...parseRule(q.rule)!, count: null }, q.due ?? first); }
   else if (q.time !== null && !skip.includes('due')) q.due ??= first;
   if (q.due === null) q.time = null;
-  const title = rest.replace(/\s*\0(?:\s*\0)*(?:([,;.!?])|\s*)/g, (_, mark) => mark ?? ' ').replace(/\s+/g, ' ').replace(/,\s*(?=[,;.!?])/g, '').replace(/^[\s,;–-]+|[\s,;–-]+$/g, '').replace(/^remind me to /i, '');
+  const title = rest.replace(/\s*\0(?:\s*\0)*(?:([,;.!?])|\s*)/g, (_, mark) => mark ?? ' ').replace(/\s+/g, ' ').replace(/,\s*(?=[,;.!?])/g, '').replace(/^[\s,;:–-]+|[\s,;–-]+$/g, '').replace(/^remind me to /i, '');
   // "Tomorrow buy milk" and "Remind me to buy milk" both leave "Buy milk".
   q.title = /^\s*\p{Lu}/u.test(line) ? title.charAt(0).toUpperCase() + title.slice(1) : title;
   return q;
