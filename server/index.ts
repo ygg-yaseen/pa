@@ -9,6 +9,7 @@ try {
   process.exit(1);
 }
 const server = createApp().listen(config.port, config.host, () => console.log(`PA is running at http://localhost:${config.port}`));
-for (const sig of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(sig, () => { server.close(); server.closeAllConnections(); closeAll().finally(() => process.exit(0)); });
-}
+const stop = () => { server.close(); server.closeAllConnections(); closeAll().finally(() => process.exit(0)); };
+process.once('SIGINT', stop).once('SIGTERM', stop);
+// The Mac app keeps this input open, so it ends when the app does, even after a crash.
+if (config.exitWithParent) process.stdin.once('end', stop).resume();

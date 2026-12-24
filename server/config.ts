@@ -12,4 +12,5 @@ export const config = {
   allowedHosts: (env.PA_ALLOWED_HOSTS ?? 'localhost,127.0.0.1,[::1]').split(',').map((s) => s.trim().toLowerCase()),
   secureCookie: env.PA_SECURE_COOKIE === '1',
   sessionHours: 12,
+  exitWithParent: env.PA_EXIT_WITH_PARENT === '1', // set by the Mac app
 };

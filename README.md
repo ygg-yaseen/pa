@@ -25,6 +25,18 @@ Open http://localhost:4400. On first use you will:
 
 `npm run dev` starts the API and a hot-reloading web server on http://localhost:5173. Settings are optional and listed in `.env.example`.
 
+## Mac app
+
+```bash
+npm run mac-app
+```
+
+This builds `PA.app` and puts it in Applications, so PA opens in a window of its own with nothing else to start. It needs Apple's command line tools (`xcode-select --install`) and uses the Node and PostgreSQL already on the Mac. Run it again after changing PA: your records are in PostgreSQL, not in the app.
+
+- Opening PA starts its server on port 4410, and Postgres.app if that is not running. Quitting PA stops the server.
+- The first time, Postgres.app asks whether PA may connect. Click OK. You can change the answer in its settings.
+- If PA does not open, the reason is in `~/Library/Logs/PA.log`.
+
 ## Databases and security
 
 - Each database has exactly one login, its own PostgreSQL database and its own PostgreSQL role. Other PA roles cannot connect to it.

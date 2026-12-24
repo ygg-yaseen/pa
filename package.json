@@ -12,6 +12,7 @@
     "build": "vite build",
     "start": "vite build && node server/index.ts",
     "serve": "node server/index.ts",
+    "mac-app": "bash mac/build.sh",
     "typecheck": "tsc --noEmit -p . && vue-tsc --noEmit -p web",
     "test": "node --test --test-concurrency=1 \"server/test/*.test.ts\"",
     "reset-password": "node server/reset-password.ts"
