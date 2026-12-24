@@ -63,7 +63,7 @@ async function create() {
           <ListRow class="group/row min-h-12 rounded-4 py-1.5 hover:bg-surface-gray-1">
             <RouterLink class="absolute inset-0 rounded-4 focus-visible:focus-ring" :to="`/credit-card/statements/${b.id}`" :aria-label="`${b.card}, ${month(b.period)}`" />
             <ListCell><div class="min-w-0"><CardName class="text-base-medium" :name="b.card" :color="b.color" /><p class="mt-0.5 text-sm text-ink-gray-5">{{ plural(b.tx_count, 'transaction') }}</p></div></ListCell>
-            <ListCell class="text-base text-ink-gray-6 max-lg:hidden">{{ b.paid_on ? `Paid ${day(b.paid_on)}` : b.due_date ? `Due ${day(b.due_date)}` : '' }}</ListCell>
+            <ListCell class="text-base text-ink-gray-6 max-lg:hidden">{{ b.paid_on ? `Paid ${day(b.paid_on)}` : b.due ? `Due ${day(b.due)}` : '' }}</ListCell>
             <ListCell class="justify-end"><div class="text-end"><p class="text-base-medium tabular-nums">{{ money(b.amount) }}</p><StatusBadge class="mt-1 lg:hidden" :value="b.status" /></div></ListCell>
             <ListCell class="max-lg:hidden lg:ps-4"><StatusBadge :value="b.status" /></ListCell>
             <ListCell class="justify-end">

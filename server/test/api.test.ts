@@ -90,6 +90,24 @@ test('cards, statements, payment and totals', async () => {
   assert.equal((await call('GET', `${cc}/statements/${st}`, undefined, alice)).data.paid_amount, null);
 });
 
+test('the day a bill is due follows from the card unless it was entered', async () => {
+  const due = async (card: object, period: string, body?: object) => {
+    const { id: card_id } = (await call('POST', `${cc}/cards`, { name: 'Due', ...card }, alice)).data;
+    const { id } = (await call('POST', `${cc}/statements`, { card_id, period }, alice)).data;
+    await call('PATCH', `${cc}/statements/${id}`, { due_date: '', amount_override: 100, ...body }, alice); // as if it had come from a workbook
+    const { data } = await call('GET', `${cc}/statements/${id}`, undefined, alice);
+    await call('DELETE', `${cc}/cards/${card_id}`, undefined, alice);
+    return [data.due_date, data.due, data.status];
+  };
+  assert.deepEqual(await due({ billing_day: 21, due_day: 8 }, '2098-12'), [null, '2099-01-08', 'unpaid']);
+  assert.deepEqual(await due({ billing_day: 5, due_day: 25 }, '2098-12'), [null, '2098-12-25', 'unpaid']);
+  assert.deepEqual(await due({ billing_day: 10, due_day: 31 }, '2098-02'), [null, '2098-02-28', 'unpaid']);
+  assert.deepEqual(await due({ due_day: 8 }, '2020-02'), [null, '2020-02-08', 'overdue']);
+  assert.deepEqual(await due({ billing_day: 21 }, '2020-02'), [null, null, 'unpaid']);
+  assert.deepEqual(await due({ billing_day: 21, due_day: 8 }, '2020-12', { due_date: '2099-03-01' }), ['2099-03-01', '2099-03-01', 'unpaid']);
+  assert.deepEqual(await due({ billing_day: 21, due_day: 8 }, '2020-12', { paid_on: '2021-01-02' }), [null, '2021-01-08', 'paid']);
+});
+
 test('search, groups, dashboard and export', async () => {
   const get = async (p: string) => (await call('GET', cc + p, undefined, alice)).data;
   assert.equal((await get('/transactions?q=city fuels')).count, 3);

@@ -66,4 +66,19 @@ select s.*, c.name as card, c.color, c.last4, x.computed, x.tx_count, x.payments
 from cc_statement s join cc_card c on c.id = s.card_id
 cross join lateral (select coalesce(sum(net),0) computed, count(*) tx_count,
   coalesce(sum(amount) filter (where kind='payment'),0) payments from cc_tx where statement_id = s.id) x;
+`,
+
+  // 2: "due" is the day a bill has to be paid: the one entered, or else the one the card's due day gives
+  `drop view cc_bill;
+create view cc_bill as
+select s.*, c.name as card, c.color, c.last4, x.computed, x.tx_count, x.payments,
+  coalesce(s.amount_override, x.computed) as amount, d.due,
+  case when s.paid_on is not null then 'paid'
+       when coalesce(s.amount_override, x.computed) <= 0 then 'nothing due'
+       when d.due < current_date then 'overdue' else 'unpaid' end as status
+from cc_statement s join cc_card c on c.id = s.card_id
+cross join lateral (select coalesce(sum(net),0) computed, count(*) tx_count,
+  coalesce(sum(amount) filter (where kind='payment'),0) payments from cc_tx where statement_id = s.id) x
+cross join lateral (select (s.period + case when c.due_day <= c.billing_day then interval '1 month' else interval '0' end)::date as first) m
+cross join lateral (select coalesce(s.due_date, case when c.due_day is not null then least(m.first + c.due_day - 1, (m.first + interval '1 month' - interval '1 day')::date) end) as due) d;
 `];

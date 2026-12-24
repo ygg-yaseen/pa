@@ -56,7 +56,7 @@ function remove(close: () => void) {
       <Button v-else-if="s.status !== 'nothing due'" class="md:hidden" variant="solid" label="Mark as paid" @click="open = 'pay'" />
     </div>
     <dl class="grid grid-cols-2 gap-4 border-y border-outline-gray-1 py-4 lg:grid-cols-4">
-      <div v-for="[k, x] in [['Statement date', day(s.statement_date)], ['Due date', day(s.due_date)], ['Minimum due', s.min_due === null ? '–' : money(s.min_due)], ['Paid', s.paid_on ? `${money(s.paid_amount ?? 0)} on ${dayShort(s.paid_on)}` : 'Not yet']]" :key="k"><dt class="text-sm text-ink-gray-5">{{ k }}</dt><dd class="mt-1 text-base-medium">{{ x }}</dd></div>
+      <div v-for="[k, x] in [['Statement date', day(s.statement_date)], ['Due date', day(s.due)], ['Minimum due', s.min_due === null ? '–' : money(s.min_due)], ['Paid', s.paid_on ? `${money(s.paid_amount ?? 0)} on ${dayShort(s.paid_on)}` : 'Not yet']]" :key="k"><dt class="text-sm text-ink-gray-5">{{ k }}</dt><dd class="mt-1 text-base-medium">{{ x }}</dd></div>
     </dl>
     <p v-if="s.notes" class="whitespace-pre-line text-p-base text-ink-gray-7">{{ s.notes }}</p>
     <section>
@@ -72,7 +72,7 @@ function remove(close: () => void) {
     <FormDialog v-if="open === 'edit'" title="Statement details" submit="Save" size="xl" :run="save" @close="open = undefined">
       <div class="grid gap-4 sm:grid-cols-2">
         <DatePicker v-model="form.statement_date" label="Statement date" format="D MMM YYYY" clearable />
-        <DatePicker v-model="form.due_date" label="Due date" format="D MMM YYYY" clearable />
+        <DatePicker v-model="form.due_date" label="Due date" format="D MMM YYYY" :description="!s.due_date && s.due ? `Empty means ${day(s.due)}, from the card’s due day` : undefined" clearable />
         <TextInput v-model="form.amount_override" label="Amount due (₹)" type="number" step="0.01" :description="`Leave empty to use ${money(s.computed)}`" />
         <TextInput v-model="form.min_due" label="Minimum due (₹)" type="number" step="0.01" min="0" />
         <DatePicker v-model="form.paid_on" label="Paid on" format="D MMM YYYY" description="Empty means not paid" clearable />

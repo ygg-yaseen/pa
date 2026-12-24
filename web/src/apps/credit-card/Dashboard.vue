@@ -25,7 +25,7 @@ type Data = {
   merchants: { merchant: string; net: number; count: number }[];
   largest: { id: number; date: string; merchant: string; card: string; category: string; amount: number; statement_id: number }[];
   cards: { card_id: number; card: string; color: number | null; net: number; purchases: number; fees: number; largest: number }[];
-  open: Pick<Bill, 'id' | 'card' | 'color' | 'period' | 'due_date' | 'amount' | 'status'>[];
+  open: Pick<Bill, 'id' | 'card' | 'color' | 'period' | 'due' | 'amount' | 'status'>[];
 };
 const { q, set } = useQuery();
 const router = useRouter();
@@ -128,8 +128,8 @@ const rankAxis = computed(() => {
         <p v-if="!d.open.length" class="flex flex-1 flex-col items-center justify-center gap-2 py-4 text-base text-ink-gray-6"><span class="lucide-circle-check size-6 text-ink-green-6" aria-hidden="true" />All statements are paid</p>
         <ul v-else class="mt-1 flex-1 divide-y divide-outline-gray-1 overflow-y-auto">
           <li v-for="b in d.open" :key="b.id" class="flex items-center gap-3 py-2">
-            <RouterLink class="min-w-0 flex-1" :to="`/credit-card/statements/${b.id}`"><span class="flex items-center gap-2"><CardName class="text-base-medium" :name="b.card" :color="b.color" /><StatusBadge v-if="b.status === 'overdue'" value="overdue" /></span>
-              <span class="mt-0.5 block truncate text-sm text-ink-gray-5">{{ monthShort(b.period) }}<template v-if="b.due_date"> · due {{ dayShort(b.due_date) }}</template></span></RouterLink>
+            <RouterLink class="min-w-0 flex-1" :to="`/credit-card/statements/${b.id}`"><span class="flex"><CardName class="text-base-medium" :name="b.card" :color="b.color" /></span>
+              <span class="mt-0.5 block truncate text-sm text-ink-gray-5"><template v-if="b.due"><span :class="b.status === 'overdue' && 'text-ink-red-6'">{{ b.status === 'overdue' ? 'Was due' : 'Due' }} {{ dayShort(b.due) }}</span> · </template>{{ monthShort(b.period) }}</span></RouterLink>
             <span class="text-base-medium tabular-nums">{{ money0(b.amount) }}</span>
             <Button label="Mark paid" @click="paying = b" />
           </li>

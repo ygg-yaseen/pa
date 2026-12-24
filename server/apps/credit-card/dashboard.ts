@@ -26,8 +26,8 @@ export async function dashboard(db: Pool, filter: Filter) {
          coalesce(sum(net) filter (where category='Fees & interest'),0) fees, coalesce(max(amount) filter (where kind='debit' and counted),0) largest
        from cc_tx ${f.sql} group by 1,2,3 order by 4 desc`),
     // What is owed does not depend on the chosen months, only on the card.
-    db.query(`select id, card_id, card, color, to_char(period,'YYYY-MM') period, due_date, amount, status from cc_bill
-       ${billScope.sql ? `${billScope.sql} and` : 'where'} status in ('unpaid','overdue') order by status, due_date nulls last, cc_bill.period desc`, billScope.values).then((r) => r.rows),
+    db.query(`select id, card_id, card, color, to_char(period,'YYYY-MM') period, due, amount, status from cc_bill
+       ${billScope.sql ? `${billScope.sql} and` : 'where'} status in ('unpaid','overdue') order by status, due nulls last, cc_bill.period desc`, billScope.values).then((r) => r.rows),
   ]);
   return { totals: totals[0], byMonth, byCategory, categoryMonth, merchants, largest, cards, open };
 }

@@ -63,7 +63,7 @@ const used = (c: Card) => Math.round((Math.max(c.outstanding, 0) / c.credit_limi
       <TextInput v-model="form.credit_limit" label="Credit limit (₹)" type="number" min="0" />
       <Select v-model="form.color" label="Colour in charts" :options="[{ label: open === 'new' ? 'Pick for me' : 'Grey', value: '' }, ...COLORS.map((label, i) => ({ label, value: String(i + 1) }))]"><template #item-prefix="{ item }"><i class="size-3 rounded-1" :style="{ background: colorOf(Number(item.value) || null) }" /></template></Select>
       <TextInput v-model="form.billing_day" label="Billing day" description="Day of month the bill is made" type="number" min="1" max="31" />
-      <TextInput v-model="form.due_day" label="Due day" description="Fills in new statements’ due date" type="number" min="1" max="31" />
+      <TextInput v-model="form.due_day" label="Due day" description="Day of month the bill has to be paid" type="number" min="1" max="31" />
     </div>
     <Textarea v-model="form.notes" label="Notes" :rows="2" maxlength="1000" />
     <Checkbox v-if="open !== 'new'" v-model="form.archived" label="Card is closed" description="Keeps its history, but no new statements" />

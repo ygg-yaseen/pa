@@ -3,7 +3,8 @@ export type Meta = { cards: CardRef[]; categories: string[]; range: { first: str
 export type Card = CardRef & { bank: string | null; network: string | null; credit_limit: number | null; notes: string | null; outstanding: number; statements: number; spent: number };
 export type Bill = {
   id: number; card_id: number; card: string; color: number | null; last4: string | null; period: string;
-  statement_date: string | null; due_date: string | null; amount_override: number | null; min_due: number | null;
+  /** due: the day it has to be paid, which is `due_date`, or follows from the card where that was not entered */
+  statement_date: string | null; due_date: string | null; due: string | null; amount_override: number | null; min_due: number | null;
   paid_on: string | null; paid_amount: number | null; notes: string | null; computed: number; amount: number; tx_count: number; payments: number; status: string;
 };
 export type Kind = 'debit' | 'credit' | 'payment';
