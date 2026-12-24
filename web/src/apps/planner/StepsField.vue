@@ -8,15 +8,16 @@ const steps = defineModel<Step[]>({ required: true });
 const list = useTemplateRef<HTMLElement>('list');
 const focus = async (i: number) => { await nextTick(); list.value?.querySelectorAll('input')[i]?.focus(); };
 const set = (i: number, o: Partial<Step>) => { steps.value = steps.value.map((s, n) => (n === i ? { ...s, ...o } : s)); };
-function add(after = steps.value.length - 1, titles = ['']) { steps.value = steps.value.toSpliced(after + 1, 0, ...titles.map((title) => ({ title, done: false }))); void focus(after + titles.length); }
+const fresh = (title: string): Step => ({ title, done: false });
+/** In one go: a second change would not see the first one yet. */
+function put(at: number, gone: number, added: Step[]) { steps.value = steps.value.toSpliced(at, gone, ...added); void focus(at + added.length - 1); }
+const add = (after = steps.value.length - 1) => put(after + 1, 0, [fresh('')]);
 function drop(i: number) { steps.value = steps.value.toSpliced(i, 1); void focus(Math.max(0, i - 1)); }
 function paste(e: ClipboardEvent, i: number) {
-  const lines = (e.clipboardData?.getData('text') ?? '').split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean);
+  const lines = (e.clipboardData?.getData('text') ?? '').split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean), here = steps.value[i];
   if (lines.length < 2) return;
   e.preventDefault();
-  if (steps.value[i].title) { add(i, lines); return; }
-  set(i, { title: lines[0] });
-  add(i, lines.slice(1));
+  if (here.title) put(i + 1, 0, lines.map(fresh)); else put(i, 1, [{ ...here, title: lines[0] }, ...lines.slice(1).map(fresh)]);
 }
 </script>
 <template>
