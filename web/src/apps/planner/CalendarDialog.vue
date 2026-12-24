@@ -3,7 +3,7 @@ import { Button, dialog, TextInput, toast } from 'frappe-ui';
 import { reactive } from 'vue';
 import { del, patch, post } from '../../api.ts';
 import FormDialog from '../../components/FormDialog.vue';
-import { reloadGoogle } from './google.ts';
+import { google, reloadGoogle } from './google.ts';
 import { bump, calendars, reloadMeta, usable } from './meta.ts';
 import ReminderField from './ReminderField.vue';
 import Swatches from './Swatches.vue';
@@ -30,6 +30,7 @@ const hide = (close: () => void) => dialog.confirm({
 <template>
   <FormDialog :title="c ? 'Calendar' : 'New calendar'" :submit="c ? 'Save' : 'Add'" size="md" :run="run" @close="emit('close')">
     <p v-if="c?.google_id" class="text-p-base text-ink-gray-6">This calendar comes from Google. What you choose here only changes how PA shows it.</p>
+    <p v-else-if="google?.connected && c?.writable !== false" class="text-p-base text-ink-gray-6">Events in this calendar stay in PA. For events that should be in Google too, use one of your Google calendars.</p>
     <TextInput v-model="form.name" label="Name" :autofocus="!c" maxlength="100" required />
     <Swatches v-model="form.color" label="Colour" :options="colorChoices(c?.color)" />
     <ReminderField v-model="form.reminders" label="Remind me before each event" :all-day="false" :standard="[]" fixed />
