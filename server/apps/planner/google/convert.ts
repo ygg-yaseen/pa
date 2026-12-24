@@ -83,7 +83,8 @@ export function occurrenceOf(g: GEvent, zone: string, planned: Shared): Shared {
 export function infoOf(g: GEvent): Info {
   const guests = (g.attendees ?? []).filter((a) => !a.resource && a.email), me = guests.find((a) => a.self);
   const info: Info = {
-    uid: g.iCalUID, link: g.htmlLink, call: g.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri ?? g.hangoutLink, answer: me?.responseStatus,
+    uid: g.iCalUID, link: g.htmlLink, answer: me?.responseStatus,
+    call: [g.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri, g.hangoutLink].find((u) => /^https?:\/\//.test(u ?? '')), // others write this, so nothing but a web address is let in
     // Somebody else's event, or one that Google makes itself, such as a birthday.
     locked: g.locked || (g.eventType ?? 'default') !== 'default' || (g.organizer !== undefined && !g.organizer.self && !g.guestsCanModify) || undefined,
     guests: guests.length ? guests.slice(0, 100).map((a) => ({ name: a.displayName || a.email!, email: a.email!, answer: a.responseStatus ?? 'needsAction', ...(a.self ? { me: true as const } : {}), ...(a.organizer ? { host: true as const } : {}) })) : undefined,
