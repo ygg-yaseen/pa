@@ -3,14 +3,22 @@ import { Button, Select, TimePicker, toast } from 'frappe-ui';
 import { ref } from 'vue';
 import { patch } from '../../api.ts';
 import AppHeader from '../../components/AppHeader.vue';
+import { isMobile } from '../../session.ts';
 import CalendarDialog from './CalendarDialog.vue';
 import CalendarSelect from './CalendarSelect.vue';
 import { clockFormat } from './dates.ts';
+import { google } from './google.ts';
+import GooglePanel from './GooglePanel.vue';
 import { calendars, reloadMeta, settings } from './meta.ts';
+import MoveCalendar from './MoveCalendar.vue';
 import { reminderText } from './reminders.ts';
 import { base, type Calendar, type Settings } from './types.ts';
 
 const editing = ref<{ calendar?: Calendar } | null>(null);
+const moving = ref<Calendar | null>(null);
+/** Where a calendar lives, once there is more than one place */
+const home = (c: Calendar) => (c.google_id ? 'Google · ' : google.value?.connected && c.writable ? 'Only in PA · ' : '');
+const movable = (c: Calendar) => c.writable && !c.google_id && calendars.value.some((k) => k.google_id && k.writable);
 /** Each choice is kept as soon as it is made. */
 async function save(o: Partial<Settings>) {
   try { await patch(`${base}/settings`, o); } catch (e) { toast.error((e as Error).message); }
@@ -21,6 +29,7 @@ const lengths = [15, 30, 45, 60, 90, 120].map((m) => ({ value: String(m), label:
 <template>
   <AppHeader title="Planner settings" />
   <div class="page max-w-3xl">
+    <GooglePanel />
     <section class="panel flex flex-col gap-4 p-5">
       <h2 class="text-lg-semibold">Calendar</h2>
       <div class="grid gap-4 sm:grid-cols-2">
@@ -37,11 +46,13 @@ const lengths = [15, 30, 45, 60, 90, 120].map((m) => ({ value: String(m), label:
       <ul class="divide-y divide-outline-gray-1">
         <li v-for="c in calendars" :key="c.id" class="flex items-center gap-3 py-2.5">
           <span class="size-3 shrink-0 rounded-full" :style="{ background: c.color }" aria-hidden="true" />
-          <div class="min-w-0 flex-1"><p class="truncate text-base-medium">{{ c.name }}</p><p class="mt-0.5 text-p-sm text-ink-gray-6">{{ c.reminders.length ? `Reminds you ${c.reminders.map((m) => reminderText(m, false).toLowerCase()).join(', ')}` : 'No reminders' }}</p></div>
+          <div class="min-w-0 flex-1"><p class="truncate text-base-medium">{{ c.name }}</p><p class="mt-0.5 text-p-sm text-ink-gray-6">{{ home(c) }}{{ c.writable ? '' : 'Can only be read · ' }}{{ c.reminders.length ? `Reminds you ${c.reminders.map((m) => reminderText(m, false).toLowerCase()).join(', ')}` : 'No reminders' }}</p><Button v-if="isMobile && movable(c)" class="mt-2" label="Move to Google" @click="moving = c" /></div>
+          <Button v-if="!isMobile && movable(c)" label="Move to Google" @click="moving = c" />
           <Button variant="ghost" label="Change" @click="editing = { calendar: c }" />
         </li>
       </ul>
     </section>
     <CalendarDialog v-if="editing" v-bind="editing" @close="editing = null" />
+    <MoveCalendar v-if="moving" :calendar="moving" @close="moving = null" />
   </div>
 </template>

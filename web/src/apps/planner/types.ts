@@ -1,6 +1,7 @@
 export const base = '/apps/planner';
 
-export type Calendar = { id: number; name: string; color: string; visible: boolean; writable: boolean; reminders: number[] };
+/** `google_id`: it is one of Google's; the others are only in PA. */
+export type Calendar = { id: number; name: string; color: string; visible: boolean; writable: boolean; reminders: number[]; google_id: string | null };
 export type Settings = { week_start: number; clock: '12' | '24'; day_start: string; day_end: string; length: number; default_calendar: number | null; show_tasks: boolean };
 /** A list of tasks. `open`: how many are still to do. */
 export type List = { id: number; name: string; color: string; open: number };
@@ -12,7 +13,13 @@ export type When = { all_day: boolean; start: string; end: string; time_zone: st
 export type Item = When & {
   event: number; origin: string | null; calendar_id: number; title: string; notes: string | null; location: string | null;
   color: number | null; busy: boolean; reminders: number[] | null; rule: string | null; repeats: boolean; changed: boolean;
+  /** What only Google knows. `locked`: somebody else's event, of which only the colour, the reminders and `busy` are yours. */
+  google: { link?: string; call?: string; locked?: boolean; answer?: Answer; guests?: Guest[] } | null;
+  /** Why Google did not take the last change */
+  refused: string | null;
 };
+export type Answer = 'needsAction' | 'accepted' | 'declined' | 'tentative';
+export type Guest = { name: string; email: string; answer: Answer; me?: true; host?: true };
 export type Scope = 'one' | 'following' | 'all';
 
 /** `due_time` is on the clock of wherever you are. `parent_id`: this is a step of another task. */
@@ -25,6 +32,14 @@ export const priorities = [
   { value: 0, label: 'None', tone: 'text-ink-gray-5' }, { value: 1, label: 'Low', tone: 'text-ink-blue-6' },
   { value: 2, label: 'Medium', tone: 'text-ink-amber-6' }, { value: 3, label: 'High', tone: 'text-ink-red-6' },
 ];
+
+/** How PA and Google Calendar are getting on. `doing`: what is going on right now. `waiting`: changes that are still to be sent. */
+export type GoogleStatus = {
+  client: { project: string } | null; connected: boolean; email: string | null; synced_at: string | null;
+  problem: 'offline' | 'signed_out' | 'api_off' | 'busy' | 'trouble' | null; message: string | null;
+  doing: string | null; waiting: number; refused: { event: number; title: string; message: string }[];
+};
+export type GoogleCalendar = { id: string; name: string; color: string; primary: boolean; writable: boolean; sync: boolean };
 
 /** The colours Google Calendar lets a single event have, by its own numbers. */
 export const eventColors = [

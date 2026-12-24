@@ -24,6 +24,7 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 export const get = <T>(p: string) => send<T>('GET', p);
 export const post = <T = unknown>(p: string, b: unknown = {}) => send<T>('POST', p, b);
 export const patch = <T = unknown>(p: string, b: unknown) => send<T>('PATCH', p, b);
+export const put = <T = unknown>(p: string, b: unknown) => send<T>('PUT', p, b);
 export const del = <T = unknown>(p: string) => send<T>('DELETE', p);
 
 /** Loads a path and keeps showing the previous data while the next loads. */

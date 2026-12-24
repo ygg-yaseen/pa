@@ -3,6 +3,8 @@ import { Button, toast } from 'frappe-ui';
 import { ref } from 'vue';
 import { patch } from '../../api.ts';
 import CalendarDialog from './CalendarDialog.vue';
+import { google, googleState, syncNow } from './google.ts';
+import GoogleRow from './GoogleRow.vue';
 import { calendars, meta, reloadMeta, settings } from './meta.ts';
 import MiniMonth from './MiniMonth.vue';
 import { base, type Calendar } from './types.ts';
@@ -19,13 +21,20 @@ async function showTasks(show_tasks: boolean) {
   meta.value!.settings.show_tasks = show_tasks;
   try { await patch(`${base}/settings`, { show_tasks }); } catch (e) { toast.error((e as Error).message); await reloadMeta(); }
 }
+const look = () => { void syncNow().catch((e) => toast.error(e.message)); };
 const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text-start text-base text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3';
 </script>
 <template>
   <div class="flex flex-col gap-5">
     <MiniMonth :day="day" :from="from" :to="to" @pick="(d) => emit('pick', d)" />
     <section>
-      <div class="flex items-center ps-1.5"><h2 class="flex-1 text-base-semibold">Calendars</h2><Button variant="ghost" icon="lucide-plus" label="Add a calendar" tooltip="Add a calendar" @click="editing = {}" /></div>
+      <div class="flex items-center ps-1.5"><h2 class="flex-1 text-base-semibold">Calendars</h2>
+        <Button v-if="googleState && !['signed_out', 'api_off'].includes(google?.problem ?? '')" variant="ghost" label="Sync with Google now" :tooltip="googleState.fine && !googleState.busy ? 'In step with Google. Sync now' : googleState.text" @click="look">
+          <template #icon><span class="lucide-refresh-cw size-4" :class="googleState.busy && 'animate-spin motion-reduce:animate-none'" aria-hidden="true" /></template>
+        </Button>
+        <Button variant="ghost" icon="lucide-plus" label="Add a calendar" tooltip="Add a calendar" @click="editing = {}" />
+      </div>
+      <GoogleRow v-if="google?.connected" />
       <ul class="mt-1 flex flex-col">
         <li v-for="c in calendars" :key="c.id" class="group flex items-center rounded-4 hover:bg-surface-gray-2">
           <button type="button" role="checkbox" :aria-checked="c.visible" :class="row" @click="show([c.id], !c.visible)">
@@ -40,6 +49,7 @@ const row = 'flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text
           </button>
         </li>
       </ul>
+      <GoogleRow v-if="!google?.connected" />
     </section>
     <CalendarDialog v-if="editing" v-bind="editing" @close="editing = null" />
   </div>
