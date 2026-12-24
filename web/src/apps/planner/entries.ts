@@ -14,7 +14,7 @@ export function entryOf(item: Item): Entry {
   const when = moving.value?.key === itemKey(item) ? moving.value.when : item;
   const s = spanOf(when), bar = when.all_day || s.to - s.from >= WHOLE_DAY;
   const ends = when.all_day ? new Date(`${when.end}T23:59:59`) : new Date(when.end);
-  return { key: itemKey(item), ...s, bar, title: item.title || '(No title)', hex: hexOf(item), locked: !calendarOf(item.calendar_id)?.writable, over: ends < now.value, free: !item.busy, when, item, task: null };
+  return { key: itemKey(item), ...s, bar, title: item.title || '(No title)', hex: hexOf(item), locked: !calendarOf(item.calendar_id)?.writable || Boolean(item.google?.locked), over: ends < now.value, free: !item.busy, when, item, task: null };
 }
 export function taskEntry(task: TopTask): Entry {
   const key = taskKey(task), when = moving.value?.key === key ? moving.value.when : whenOf(task);

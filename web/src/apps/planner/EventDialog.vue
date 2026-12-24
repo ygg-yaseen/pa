@@ -4,7 +4,7 @@ import { computed, reactive, watch } from 'vue';
 import { moveRule, parseRule, formatRule } from '../../../../shared/repeat.ts';
 import FormDialog from '../../components/FormDialog.vue';
 import CalendarSelect from './CalendarSelect.vue';
-import { clockFormat, dateOf, dayOf, momentOn, spanOf, toClock, toMinutes, WHOLE_DAY, whole, zone } from './dates.ts';
+import { clockFormat, dateOf, dayOf, momentOn, spanOf, toClock, toMinutes, whenText, WHOLE_DAY, whole, zone } from './dates.ts';
 import { calendarOf, settings } from './meta.ts';
 import ReminderField from './ReminderField.vue';
 import RepeatField from './RepeatField.vue';
@@ -13,6 +13,9 @@ import { eventColors, type Item, type When } from './types.ts';
 import { addEvent, changeEvent, type EventBody, type Start } from './ui.ts';
 
 const props = defineProps<{ item?: Item; start?: Start }>();
+/** Somebody else's event: only what concerns nobody but you can be changed. */
+const locked = Boolean(props.item?.google?.locked);
+const guests = props.item?.google?.guests?.some((g) => !g.me) ?? false;
 const emit = defineEmits<{ close: [] }>();
 const from = props.item ?? { ...props.start!, ...props.start!.when };
 const was = props.item ? { all_day: props.item.all_day, start: props.item.start, end: props.item.end } : null;
@@ -73,15 +76,16 @@ async function run() {
     calendar_id: body.calendar_id === i.calendar_id, title: body.title === i.title, notes: body.notes === i.notes, location: body.location === i.location, color: body.color === i.color, busy: body.busy === i.busy,
     when: w.all_day === was.all_day && w.start === was.start && w.end === was.end, rule: body.rule === follow(i.rule, span.day, day.value), reminders: JSON.stringify(body.reminders) === JSON.stringify(i.reminders),
   };
-  const changed = Object.fromEntries(Object.entries(body).filter(([k]) => !same[k as keyof EventBody]));
+  const changed = Object.fromEntries(Object.entries(body).filter(([k]) => !same[k as keyof EventBody] && (!locked || ['color', 'reminders', 'busy'].includes(k))));
   if (Object.keys(changed).length && !(await changeEvent(i, changed))) return '';
 }
 </script>
 <template>
-  <FormDialog :title="item ? 'Edit event' : 'New event'" :submit="item ? 'Save' : 'Add'" size="3xl" :run="run" @close="emit('close')">
-    <TextInput v-model="form.title" size="md" label="Title" :autofocus="!item" maxlength="500" placeholder="What is it?" />
-    <div class="grid gap-x-6 gap-y-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div class="flex min-w-0 flex-col gap-4">
+  <FormDialog :title="item ? 'Edit event' : 'New event'" :submit="item ? 'Save' : 'Add'" :size="locked ? 'md' : '3xl'" :run="run" @close="emit('close')">
+    <div v-if="locked"><p class="text-lg-semibold">{{ item!.title || '(No title)' }}</p><p class="text-p-base text-ink-gray-7">{{ whenText(item!) }}</p><p class="mt-3 text-p-base text-ink-gray-6">Somebody else made this event, so the rest of it can only be changed by them.</p></div>
+    <TextInput v-else v-model="form.title" size="md" label="Title" :autofocus="!item" maxlength="500" placeholder="What is it?" />
+    <div class="grid gap-x-6 gap-y-4" :class="!locked && 'sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'">
+      <div v-if="!locked" class="flex min-w-0 flex-col gap-4">
         <Switch v-model="form.allDay" label="All day" />
         <div class="grid grid-cols-2 gap-3">
           <DatePicker v-model="form.first" label="Starts" format="ddd, D MMM YYYY" :clearable="false" :week-start="settings.week_start ? 'monday' : 'sunday'" />
@@ -94,11 +98,12 @@ async function run() {
         <Textarea v-model="form.notes" label="Notes" :rows="4" maxlength="8000" />
       </div>
       <div class="flex min-w-0 flex-col gap-4">
-        <CalendarSelect v-model="form.calendar" label="Calendar" />
+        <CalendarSelect v-if="!locked" v-model="form.calendar" label="Calendar" />
         <Swatches v-model="form.color" label="Colour" :options="colors" />
         <ReminderField v-model="form.reminders" :all-day="form.allDay" :standard="calendarOf(form.calendar ?? 0)?.reminders ?? []" />
         <Select :model-value="form.busy ? 'busy' : 'free'" label="Show me as" :options="[{ label: 'Busy', value: 'busy' }, { label: 'Free', value: 'free' }]" @update:model-value="(v) => { form.busy = v === 'busy'; }" />
       </div>
     </div>
+    <p v-if="guests && !locked" class="flex items-start gap-2 text-p-sm text-ink-gray-6"><span class="lucide-users mt-0.5 size-4 shrink-0" aria-hidden="true" />This event has guests. Google does not send them a mail about changes made in PA.</p>
   </FormDialog>
 </template>

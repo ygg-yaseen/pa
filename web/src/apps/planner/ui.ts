@@ -1,4 +1,4 @@
-import { toast } from 'frappe-ui';
+import { dialog, toast } from 'frappe-ui';
 import { ref, shallowRef } from 'vue';
 import { del, patch, post } from '../../api.ts';
 import { minutesOf, now, timed, todayDay } from './dates.ts';
@@ -56,9 +56,12 @@ export function changed(said: string, { undo }: { undo: string }) {
 
 export async function addEvent(body: Partial<EventBody> & Start) { changed('Added', await post<{ undo: string }>(`${base}/events`, body)); }
 
+/** A series of somebody else's cannot be cut in two. */
+const scopesOf = (i: Item): Scope[] => (i.google?.locked ? ['one', 'all'] : ['one', 'following', 'all']);
+
 /** False when the person changed their mind about which events of a series to change. */
 export async function changeEvent(i: Item, body: Partial<EventBody>, said = 'Saved'): Promise<boolean> {
-  const scope = i.repeats ? await ask('Change', body.calendar_id !== undefined ? ['all'] : body.rule !== undefined ? ['following', 'all'] : ['one', 'following', 'all']) : 'all';
+  const scope = i.repeats ? await ask('Change', body.calendar_id !== undefined ? ['all'] : body.rule !== undefined ? ['following', 'all'] : scopesOf(i)) : 'all';
   if (!scope) return false;
   changed(said, await patch<{ undo: string }>(`${base}/events/${i.event}`, { ...body, scope, ...(i.origin ? { origin: i.origin } : {}) }));
   return true;
@@ -67,8 +70,17 @@ export async function moveEvent(i: Item, when: When) {
   moving.value = { key: itemKey(i), when };
   try { if (!(await changeEvent(i, { when }, 'Moved'))) moving.value = null; } catch (e) { moving.value = null; toast.error((e as Error).message); }
 }
+/** Whoever invited others takes the event out of their calendars as well. */
+function sure(i: Item): Promise<boolean> {
+  const guests = i.google?.guests ?? [], others = guests.filter((g) => !g.me).length;
+  if (!others || !guests.some((g) => g.me && g.host)) return Promise.resolve(true);
+  return new Promise((done) => dialog.danger({
+    title: `Delete “${i.title || '(No title)'}”?`, message: `It also disappears from ${others === 1 ? 'your guest’s calendar' : `the calendars of your ${others} guests`}. They get no mail about it.`,
+    onConfirm: () => done(true), onCancel: () => done(false),
+  }));
+}
 export async function removeEvent(i: Item): Promise<boolean> {
-  const scope = i.repeats ? await ask('Delete', ['one', 'following', 'all']) : 'all';
-  if (!scope) return false;
+  const scope = i.repeats ? await ask('Delete', scopesOf(i)) : 'all';
+  if (!scope || !(await sure(i))) return false;
   try { changed('Deleted', await del<{ undo: string }>(`${base}/events/${i.event}?scope=${scope}${i.origin ? `&origin=${i.origin}` : ''}`)); return true; } catch (e) { toast.error((e as Error).message); return false; }
 }

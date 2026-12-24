@@ -34,7 +34,7 @@ function find(i: Item) {
 }
 </script>
 <template>
-  <BottomSheet v-if="isMobile" :open="Boolean(detail)" :title="detail?.task ? 'Task' : 'Event'" @update:open="(o) => { if (!o) detail = null; }"><EventCard v-if="detail?.item" :item="detail.item" /><TaskCard v-else-if="detail?.task" :task="detail.task" /></BottomSheet>
+  <BottomSheet v-if="isMobile" :open="Boolean(detail)" :aria-label="detail?.task ? 'Task' : 'Event'" @update:open="(o) => { if (!o) detail = null; }"><EventCard v-if="detail?.item" :item="detail.item" /><TaskCard v-else-if="detail?.task" :task="detail.task" /></BottomSheet>
   <Popover v-else-if="detail" :key="detail.key" open trigger="manual" :reference="detail.el" side="right" align="start" :offset="6" @update:open="(o) => { if (!o) detail = null; }"><EventCard v-if="detail.item" :item="detail.item" /><TaskCard v-else-if="detail.task" :task="detail.task" /></Popover>
   <Popover v-if="draft && anchor" open trigger="manual" :reference="anchor" side="right" align="start" :offset="6" @update:open="(o) => { if (!o) draft = null; }"><QuickCreate /></Popover>
   <EventDialog v-if="editing" v-bind="editing" @close="editing = null" />
