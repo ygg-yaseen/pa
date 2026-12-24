@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { BottomSheet, Button, Popover, Select, useKeyboardShortcut } from 'frappe-ui';
+import { Button, Popover, Select, useKeyboardShortcut } from 'frappe-ui';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import AppHeader from '../../components/AppHeader.vue';
 import EmptyState from '../../components/EmptyState.vue';
 import PageState from '../../components/PageState.vue';
+import Sheet from '../../components/Sheet.vue';
 import { useQuery } from '../../query.ts';
 import { isMobile, slim } from '../../session.ts';
 import { useZone } from './carry.ts';
@@ -85,5 +86,5 @@ useKeyboardShortcut({ combo: 'N', description: 'New task', group: 'Tasks', enabl
     <Finished v-if="finished" :list="list?.id ?? null" />
   </div>
   <Teleport v-if="beside" to="#app-side" defer><TaskSide :list="list?.id ?? null" @pick="pick" /></Teleport>
-  <BottomSheet v-if="isMobile" v-model:open="side" title="Lists"><TaskSide class="p-4" :list="list?.id ?? null" @pick="pick" /></BottomSheet>
+  <Sheet v-if="isMobile" v-model:open="side" title="Lists"><TaskSide class="p-4" :list="list?.id ?? null" @pick="pick" /></Sheet>
 </template>

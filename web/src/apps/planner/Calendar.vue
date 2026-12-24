@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { BottomSheet, Button, Popover, TabButtons, useKeyboardShortcut } from 'frappe-ui';
+import { Button, Popover, TabButtons, useKeyboardShortcut } from 'frappe-ui';
 import { computed, nextTick, ref, watch } from 'vue';
 import AppHeader from '../../components/AppHeader.vue';
 import PageState from '../../components/PageState.vue';
+import Sheet from '../../components/Sheet.vue';
 import { useQuery } from '../../query.ts';
 import { isMobile, slim } from '../../session.ts';
 import Agenda from './Agenda.vue';
@@ -119,5 +120,5 @@ const strip = computed(() => Array.from({ length: 7 }, (_, i) => weekBegin(day.v
    <TaskTray v-if="tray && !isMobile" @close="showTray(false)" />
   </div>
   <Teleport v-if="beside" to="#app-side" defer><SidePanel :day="day" :from="range.from" :to="range.to" @pick="go" /></Teleport>
-  <BottomSheet v-if="isMobile" v-model:open="side" title="Calendars"><SidePanel class="p-4" :day="day" :from="range.from" :to="range.to" @pick="jump" /></BottomSheet>
+  <Sheet v-if="isMobile" v-model:open="side" title="Calendars"><SidePanel class="p-4" :day="day" :from="range.from" :to="range.to" @pick="jump" /></Sheet>
 </template>

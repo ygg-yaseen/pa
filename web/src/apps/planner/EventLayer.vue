@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { BottomSheet, Popover } from 'frappe-ui';
+import { Popover } from 'frappe-ui';
 import { useRoute, useRouter } from 'vue-router';
 import { nextTick, onUnmounted, shallowRef, watch } from 'vue';
+import Sheet from '../../components/Sheet.vue';
 import { isMobile } from '../../session.ts';
 import { carried } from './carry.ts';
 import { dateOf, spanOf } from './dates.ts';
@@ -33,7 +34,7 @@ function find(i: Item) {
 }
 </script>
 <template>
-  <BottomSheet v-if="isMobile" :open="Boolean(detail)" :aria-label="detail?.other?.title ?? (detail?.task ? 'Task' : 'Event')" @update:open="(o) => { if (!o) detail = null; }"><EntryCard v-if="detail" :of="detail" /></BottomSheet>
+  <Sheet v-if="isMobile" :open="Boolean(detail)" :aria-label="detail?.other?.title ?? (detail?.task ? 'Task' : 'Event')" @update:open="(o) => { if (!o) detail = null; }"><EntryCard v-if="detail" :of="detail" /></Sheet>
   <Popover v-else-if="detail" :key="detail.key" open trigger="manual" :reference="detail.el" side="right" align="start" :offset="6" @update:open="(o) => { if (!o) detail = null; }"><EntryCard :of="detail" /></Popover>
   <Popover v-if="draft && anchor" open trigger="manual" :reference="anchor" side="right" align="start" :offset="6" @update:open="(o) => { if (!o) draft = null; }"><QuickCreate /></Popover>
   <EventDialog v-if="editing" v-bind="editing" @close="editing = null" />
