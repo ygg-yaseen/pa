@@ -27,6 +27,7 @@ export const googleState = computed<{ text: string; icon: string; busy?: true; f
   if (!g?.connected) return null;
   const waiting = plural(g.waiting, 'change');
   if (g.problem === 'signed_out') return { text: 'Sign in to Google again', icon: 'lucide-triangle-alert', you: true };
+  if (g.problem === 'no_key') return { text: 'Google needs a new key', icon: 'lucide-triangle-alert', you: true };
   if (g.problem === 'api_off') return { text: 'One step is missing at Google', icon: 'lucide-triangle-alert', you: true };
   if (g.doing) return { text: g.doing, icon: 'lucide-refresh-cw', busy: true, fine: true };
   if (g.problem) return { text: g.waiting ? `${waiting} waiting for Google` : 'Google cannot be reached', icon: 'lucide-cloud-off' };
@@ -34,6 +35,9 @@ export const googleState = computed<{ text: string; icon: string; busy?: true; f
   if (g.waiting) return { text: `${waiting} on the way to Google`, icon: 'lucide-refresh-cw', busy: true, fine: true };
   return { text: 'In step with Google', icon: 'lucide-circle-check', fine: true };
 });
+
+/** Nothing goes on before somebody has done something at Google. */
+export const stuck = computed(() => ['signed_out', 'no_key', 'api_off'].includes(google.value?.problem ?? ''));
 
 /** The address of Google's sign-in page. It works once and for a quarter of an hour, so a fresh one is always at hand. */
 export function useSignIn() {

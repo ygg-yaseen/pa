@@ -20,7 +20,7 @@ export const google = {
   pageSize: 4, requests: [] as string[],
   /** The next answers, instead of the real ones. Without a status, the line breaks: before the request was heard, or `after` it was done. */
   failures: [] as { status: number; reason: string; match?: RegExp; after?: boolean }[],
-  offline: false, signedOut: false, oldestToken: 0, scopes: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  offline: false, signedOut: false, deletedKey: '', oldestToken: 0, scopes: 'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   email: 'someone@example.com', revoked: [] as string[], mails: [] as string[],
 };
 let seq = 1, ticks = 0;
@@ -169,6 +169,7 @@ async function answer(req: IncomingMessage, body: string): Promise<{ status: num
   if (url.pathname === '/token') {
     const f = new URLSearchParams(body), bad = (error: string) => ({ status: 400, data: { error } });
     if (!f.get('client_id')?.endsWith('.apps.googleusercontent.com') || f.get('client_secret') !== 'not-a-real-secret') return { status: 401, data: { error: 'invalid_client' } };
+    if (f.get('client_id') === google.deletedKey) return { status: 401, data: { error: 'deleted_client' } };
     let refresh: string | undefined;
     if (f.get('grant_type') === 'authorization_code') {
       const c = codes.get(f.get('code') ?? '');

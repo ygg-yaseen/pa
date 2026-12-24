@@ -40,7 +40,7 @@ export const priorities = [
 /** How PA and Google Calendar are getting on. `doing`: what is going on right now. `waiting`: changes that are still to be sent. */
 export type GoogleStatus = {
   client: { project: string } | null; connected: boolean; email: string | null; synced_at: string | null;
-  problem: 'offline' | 'signed_out' | 'api_off' | 'busy' | 'trouble' | null; message: string | null;
+  problem: 'offline' | 'signed_out' | 'no_key' | 'api_off' | 'busy' | 'refused' | 'trouble' | null; message: string | null;
   doing: string | null; waiting: number; refused: { event: number; title: string; message: string }[];
 };
 export type GoogleCalendar = { id: string; name: string; color: string; primary: boolean; writable: boolean; sync: boolean };

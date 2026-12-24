@@ -18,16 +18,16 @@ const scope = (name: string) => `https://www.googleapis.com/auth/${name}`;
 export const NEEDED = [scope('calendar.events'), scope('calendar.calendarlist.readonly')];
 
 /**
- * offline: no way to Google now. signed_out: somebody has to sign in again. api_off: the Calendar API is not turned on for this PA.
+ * offline: no way to Google now. signed_out: somebody has to sign in again. no_key: Google has deleted the key PA was given. api_off: the Calendar API is not turned on for this PA.
  * busy: Google asks to slow down. The others are about one request: stale (changed there since), gone, exists, refused.
  */
-export type Problem = 'offline' | 'signed_out' | 'api_off' | 'busy' | 'stale' | 'gone' | 'exists' | 'refused';
+export type Problem = 'offline' | 'signed_out' | 'no_key' | 'api_off' | 'busy' | 'stale' | 'gone' | 'exists' | 'refused';
 export class GoogleError extends Error {
   problem: Problem;
   constructor(problem: Problem, message: string) { super(message); this.problem = problem; }
 }
 /** These end a whole round; the rest only concern one event. */
-export const endsRound = (e: unknown) => !(e instanceof GoogleError) || ['offline', 'signed_out', 'api_off', 'busy'].includes(e.problem);
+export const endsRound = (e: unknown) => !(e instanceof GoogleError) || ['offline', 'signed_out', 'no_key', 'api_off', 'busy'].includes(e.problem);
 
 /* ---------- the key file and the account ---------- */
 
@@ -83,7 +83,7 @@ async function askForTokens(client: Client, more: Record<string, string>): Promi
   const d = await r.json().catch(() => ({}));
   if (r.ok) return d;
   if (r.status >= 500 || r.status === 429) throw new GoogleError('busy', 'Google is busy at the moment');
-  if (d.error === 'invalid_client' || d.error === 'unauthorized_client' || d.error === 'deleted_client') throw new GoogleError('signed_out', 'Google no longer knows this PA. Please add the file from Google again.');
+  if (d.error === 'invalid_client' || d.error === 'unauthorized_client' || d.error === 'deleted_client') throw new GoogleError('no_key', 'Google no longer knows the key you gave PA. Please make a new one.');
   throw new GoogleError('signed_out', 'Google asks you to sign in again');
 }
 export async function finishVisit(v: Visit, client: Client, code: string) {
@@ -131,7 +131,7 @@ export function connect(client: Client, refresh: string, stop?: AbortSignal, pas
       if (r.status === 412) throw new GoogleError('stale', 'This was changed in Google in the meantime');
       if (r.status === 404 || r.status === 410) throw new GoogleError('gone', 'Google no longer has this');
       if (r.status === 409) throw new GoogleError('exists', 'Google has this already');
-      throw new GoogleError('refused', /forbiddenForNonOrganizer/.test(reason) ? 'Only the person who made this event can change it' : String(said.message ?? `Google answered ${r.status}`).slice(0, 300));
+      throw new GoogleError('refused', /forbiddenForNonOrganizer/.test(reason) ? 'Only the person who made this event can change it' : said.message ? `Google answered: “${String(said.message).slice(0, 300).replace(/\.$/, '')}”` : `Google answered with error ${r.status}`);
     }
   }
   return { send, get: (path, query) => send('GET', path, { query }) };

@@ -6,8 +6,9 @@ import { google } from './google.ts';
 import GoogleSignIn from './GoogleSignIn.vue';
 import { base, type GoogleStatus } from './types.ts';
 
-/** The way to Google Calendar, one step after the other. Google wants everybody who runs an app of their own to make a key for it first. */
-const over = ref(false), busy = ref(false), again = ref(false), error = ref('');
+/** The way to Google Calendar, one step after the other. Google wants everybody who runs an app of their own to make a key for it first. `renew`: the key PA has is of no use any more. */
+const props = defineProps<{ renew?: boolean }>();
+const over = ref(false), busy = ref(false), again = ref(props.renew), error = ref('');
 async function take(file?: File | null) {
   over.value = false;
   if (!file) return;

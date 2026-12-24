@@ -99,7 +99,7 @@ async function round(db: Pool, e: Engine, look: boolean) {
       const message = x instanceof GoogleError ? x.message : 'Something went wrong while PA was talking to Google';
       // Try again soon, then less and less often. When somebody has to sign in, that starts it again.
       const wait = Math.min(15 * SECOND * 2 ** e.failures++, problem === 'offline' ? 2 * MINUTE : 15 * MINUTE);
-      e.pullAt = problem === 'signed_out' ? Infinity : Date.now() + wait;
+      e.pullAt = problem === 'signed_out' || problem === 'no_key' ? Infinity : Date.now() + wait;
       await db.query('update pl_google set problem=$1, message=$2 where refresh is not null', [problem, message]);
       if (problem !== account.problem || message !== account.message) tell(db, { meta: true });
     }

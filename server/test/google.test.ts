@@ -261,7 +261,7 @@ test('events of other people, and changes Google does not take', async () => {
   const s = await sync();
   assert.deepEqual([s.problem, s.waiting, s.refused.map((r: any) => [r.event, r.title])], [null, 0, [[id, 'Odder']]]);
   assert.equal(inGoogle('Fine').length, 1, 'the others are not held up');
-  assert.equal((await named('Odder'))[0].refused, 'invalid');
+  assert.equal((await named('Odder'))[0].refused, 'Google answered: “invalid”');
   await ok('POST', `${P}/google/retry`, { event: id });
   assert.deepEqual((await sync()).refused, []);
   assert.equal(inGoogle('Odder').length, 1);
@@ -369,6 +369,20 @@ test('signing in again goes on where it stopped; another account is not mixed in
   const s = await sync();
   assert.deepEqual([s.problem, s.waiting, inGoogle('While signed out').length], [null, 0, 1]);
   await agree();
+});
+
+test('when Google has deleted the key, PA goes on with a new one', async () => {
+  google.deletedKey = keyFile.installed.client_id; expirePasses();
+  const lost = await sync();
+  assert.deepEqual([lost.connected, lost.problem], [true, 'no_key']);
+  await add('While the key was gone', timed('2027-01-16T10:00:00+05:30', '2027-01-16T11:00:00+05:30'));
+  const made = await ok('PUT', `${P}/google/client`, { installed: { ...keyFile.installed, client_id: '5678-made-up.apps.googleusercontent.com' } });
+  assert.deepEqual([made.connected, made.problem], [false, null]);
+  await signIn(ME);
+  const s = await sync();
+  assert.deepEqual([s.connected, s.problem, s.waiting, inGoogle('While the key was gone').length], [true, null, 0, 1]);
+  await agree();
+  google.deletedKey = '';
 });
 
 test('disconnecting takes Google\'s events out of PA, or leaves a copy; Google keeps its own', async () => {
