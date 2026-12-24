@@ -13,7 +13,7 @@ import { calendarOf } from './meta.ts';
 import SidePanel from './SidePanel.vue';
 import TaskTray from './TaskTray.vue';
 import TimeGrid from './TimeGrid.vue';
-import { anyOpen, detail, itemKey, newEvent, searching, wanted } from './ui.ts';
+import { anyOpen, detail, editing, itemKey, makeWay, newEvent, searching, taskForm, wanted } from './ui.ts';
 
 type View = 'day' | 'week' | 'month' | 'agenda';
 const names: Record<View, string> = { day: 'Day', week: 'Week', month: 'Month', agenda: 'List' };
@@ -22,7 +22,9 @@ const { q, set } = useQuery();
 const isView = (v: string | null): v is View => Boolean(v && v in names);
 const view = computed<View>(() => { const v = q('view'), kept = localStorage.getItem('pa-planner-view'); return isView(v) ? v : isView(kept) ? kept : isMobile.value ? 'agenda' : 'month'; });
 const day = computed(() => (/^\d{4}-\d\d-\d\d$/.test(q('date')) && !Number.isNaN(dayOf(q('date'))) ? dayOf(q('date')) : todayDay()));
-const go = (d: number, v: View = view.value) => { localStorage.setItem('pa-planner-view', v); set({ view: v, date: d === todayDay() ? '' : dateOf(d) }); };
+/** The event a reminder was about, until it is found on the page. */
+const sought = ref<{ event: string; origin: string } | null>(null);
+const go = (d: number, v: View = view.value) => { sought.value = null; localStorage.setItem('pa-planner-view', v); set({ view: v, date: d === todayDay() ? '' : dateOf(d) }); };
 
 const weeks = computed(() => Math.ceil((addMonth(monthBegin(day.value), 1) - weekBegin(monthBegin(day.value))) / 7));
 const LIST = 60;
@@ -47,6 +49,11 @@ const onToday = computed(() => todayDay() >= range.value.from && todayDay() <= r
 
 const add = () => newEvent(onToday.value ? todayDay() : view.value === 'month' ? monthBegin(day.value) : day.value);
 
+watch(() => q('event'), (event) => { if (event) { sought.value = { event, origin: q('origin') }; void set({ event: '', origin: '' }); } }, { immediate: true });
+watch([sought, data, editing, taskForm], () => {
+  const s = sought.value;
+  if (s && makeWay()) wanted.value = items.value.find((i) => String(i.event) === s.event && (i.origin ?? '') === s.origin) ?? null;
+}, { immediate: true });
 /** Opens a found event where it is, once its day is on the page. */
 watch(wanted, (w) => { if (w) go(spanOf(w).day); }, { immediate: true });
 watch([wanted, data], async () => {

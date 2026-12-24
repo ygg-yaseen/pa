@@ -1,4 +1,5 @@
 import Cocoa
+import UserNotifications
 import WebKit
 
 /// PA in a window of its own. Opening the app starts PA's server, and PostgreSQL if it is not running.
@@ -17,10 +18,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   private var starting = false
   private var server: (process: Process, port: Int, since: Date)?
   private var fetched: URL?
+  private var notices: Notices?
+  /// The page of a reminder that was clicked, until PA can show it.
+  private var asked: String?
 
   // MARK: Window
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    // macOS also starts PA for a button on a reminder. That needs no window.
+    if let pressed = notification.userInfo?[NSApplication.launchUserNotificationUserInfoKey] as? UNNotificationResponse,
+       pressed.actionIdentifier != UNNotificationDefaultActionIdentifier {
+      Task { await Notices.press(pressed); NSApp.terminate(nil) }
+      return
+    }
+    let notices = Notices(show: { [weak self] in self?.show($0) })
+    self.notices = notices
+    web.configuration.userContentController.addScriptMessageHandler(notices, contentWorld: .page, name: "pa")
+
     NSApp.mainMenu = menu()
     message.alignment = .center
     message.preferredMaxLayoutWidth = 420
@@ -167,6 +181,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     cover.isHidden = true
     web.isHidden = false
     window.makeFirstResponder(web)
+    showAsked()
+  }
+  private func show(_ page: String) {
+    asked = page
+    NSApp.activate(ignoringOtherApps: true)
+    window.makeKeyAndOrderFront(nil)
+    showAsked()
+  }
+  private func showAsked() {
+    guard let page = asked, !web.isHidden else { return }
+    asked = nil
+    web.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('pa-open', { detail: page }))", arguments: ["page": page], in: nil, in: .page)
   }
   func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
     // Not failures: a newer page took over, or the "page" turned out to be a download.

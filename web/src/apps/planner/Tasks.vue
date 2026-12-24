@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BottomSheet, Button, Popover, Select, useKeyboardShortcut } from 'frappe-ui';
-import { computed, ref, useTemplateRef } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import AppHeader from '../../components/AppHeader.vue';
 import EmptyState from '../../components/EmptyState.vue';
 import PageState from '../../components/PageState.vue';
@@ -14,12 +14,22 @@ import TaskAdd from './TaskAdd.vue';
 import TaskGroup from './TaskGroup.vue';
 import { byDay, byPriority, type Group, placeTask, putAllOn, useTasks } from './tasks.ts';
 import TaskSide from './TaskSide.vue';
-import { anyOpen, searching, taskForm } from './ui.ts';
+import { anyOpen, editing, makeWay, searching, taskForm } from './ui.ts';
 
 const { q, set } = useQuery();
 const list = computed(() => lists.value.find((l) => String(l.id) === q('list')) ?? null);
 const { data, tasks, error, reload } = useTasks(() => 'open=1');
 const mine = computed(() => (list.value ? tasks.value.filter((t) => t.list_id === list.value!.id) : tasks.value));
+
+/** A reminder leads here with its task. */
+const sought = ref('');
+watch(() => q('task'), (id) => { if (id) { sought.value = id; void set({ task: '' }); } }, { immediate: true });
+watch([sought, data, editing, taskForm], () => {
+  if (!sought.value || !data.value || !makeWay()) return;
+  const task = tasks.value.find((t) => String(t.id) === sought.value);
+  sought.value = '';
+  if (task) taskForm.value = { task };
+}, { immediate: true });
 
 /** A list keeps the order somebody gave it; all lists together go by day. */
 type Order = 'own' | 'day' | 'priority';

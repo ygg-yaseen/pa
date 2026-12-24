@@ -1,7 +1,9 @@
+import { type Component, defineAsyncComponent } from 'vue';
 import type { RouteRecordRaw } from 'vue-router';
 
 export type NavItem = { label: string; icon: string; route: string; exact?: boolean; mobile?: boolean };
-export type AppScreens = { icon: string; nav: NavItem[]; routes: RouteRecordRaw };
+/** background: shows nothing, and runs on every page of PA while the app is turned on. */
+export type AppScreens = { icon: string; nav: NavItem[]; routes: RouteRecordRaw; background?: Component };
 
 /** Screens for each app, keyed by the id used in server/apps/registry.ts. */
 export const screens: Record<string, AppScreens> = {
@@ -28,6 +30,7 @@ export const screens: Record<string, AppScreens> = {
   },
   planner: {
     icon: 'lucide-calendar-days',
+    background: defineAsyncComponent(() => import('./planner/reminding.ts')),
     nav: [
       { label: 'Today', icon: 'lucide-sun', route: '/planner/today', mobile: true },
       { label: 'Calendar', icon: 'lucide-calendar-days', route: '/planner/calendar', mobile: true },

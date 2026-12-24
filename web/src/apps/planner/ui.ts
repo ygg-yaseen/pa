@@ -29,6 +29,13 @@ export const itemKey = (i: Item) => `${i.event}/${i.origin ?? ''}`;
 export const anyOpen = () => Boolean(detail.value || draft.value || editing.value || question.value || taskForm.value || searching.value);
 export function closeAll() { detail.value = null; draft.value = null; editing.value = null; taskForm.value = null; searching.value = false; question.value?.answer(null); }
 
+/** Before a reminder opens what it is about. False while a form is open: what was typed there comes first. */
+export function makeWay() {
+  searching.value = false;
+  if (draft.value) { editing.value = { start: draft.value }; draft.value = null; } // it stands beside a day that may go out of sight
+  return !editing.value && !taskForm.value;
+}
+
 /** A new event at the next full hour today, or in the morning of another day. */
 export function newEvent(day = todayDay()) {
   const from = day === todayDay() ? Math.min(23 * 60, Math.ceil((minutesOf(now.value) + 1) / 60) * 60) : 9 * 60;

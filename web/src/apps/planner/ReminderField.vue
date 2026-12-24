@@ -8,7 +8,7 @@ const props = defineProps<{ allDay: boolean; standard: number[]; label?: string;
 const value = defineModel<number[] | null>({ required: true });
 const rows = computed(() => value.value ?? []);
 const standing = computed(() => props.usual ?? (props.allDay || !props.standard.length ? 'No reminder' : props.standard.map((m) => reminderText(m, false)).join(', ')));
-const options = (own: number) => [...new Set([...reminderChoices(props.allDay), own])].sort((a, b) => a - b).map((m) => ({ label: reminderText(m, props.allDay), value: String(m) }));
+const options = (own: number) => [...new Set([...reminderChoices(props.allDay), own])].sort((a, b) => a - b).map((m) => ({ label: m === 0 && props.usual ? props.usual : reminderText(m, props.allDay), value: String(m) }));
 const set = (i: number, m: string) => { value.value = rows.value.map((x, n) => (n === i ? Number(m) : x)); };
 const drop = (i: number) => { value.value = rows.value.filter((_, n) => n !== i); };
 const add = () => { value.value = [...rows.value, reminderChoices(props.allDay).find((m) => !rows.value.includes(m) && m >= (props.allDay ? 0 : 10)) ?? 0]; };

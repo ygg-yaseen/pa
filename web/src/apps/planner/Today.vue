@@ -11,6 +11,7 @@ import { dateOf, dayOf, momentOn, nearText, say, todayDay, ymd } from './dates.t
 import { useEntries } from './entries.ts';
 import { byPlace } from './layout.ts';
 import MiniMonth from './MiniMonth.vue';
+import ReminderHint from './ReminderHint.vue';
 import TaskAdd from './TaskAdd.vue';
 import TaskGroup from './TaskGroup.vue';
 import { byDay, putAllOn, useTasks } from './tasks.ts';
@@ -67,6 +68,7 @@ key('ArrowLeft', 'The day before', () => go(day.value - 1)); key('ArrowRight', '
           <div class="min-w-0 flex-1"><h2 class="text-2xl-semibold text-ink-gray-9">{{ say(day, { weekday: 'long', day: 'numeric', month: 'long', ...(ymd(day).y === ymd(todayDay()).y ? {} : { year: 'numeric' }) }) }}</h2><p class="mt-1 text-base text-ink-gray-6">{{ sum }}</p></div>
           <template v-if="isMobile"><Button variant="ghost" icon="lucide-chevron-left" label="The day before" @click="go(day - 1)" /><Button v-if="!isToday" variant="ghost" icon="lucide-calendar-check" label="Today" @click="go(todayDay())" /><Button variant="ghost" icon="lucide-chevron-right" label="The next day" @click="go(day + 1)" /></template>
         </header>
+        <ReminderHint v-if="isToday" />
         <TaskAdd ref="add" :start="{ due: dateOf(day) }" :placeholder="isToday ? 'Add a task for today' : `Add a task for ${nearText(day).replace(/^To/, 'to')}`" />
         <section v-if="isNarrow && events.length" class="flex flex-col gap-1"><h2 class="px-2 pb-1 text-base-semibold text-ink-gray-8">Schedule</h2><AgendaRow v-for="e in events" :key="e.key" :entry="e" :day="day" /></section>
         <TaskGroup v-for="g in groups" :key="g.key" :name="g.name" :tasks="g.tasks" :late="g.key === 'late'" :hide-day="g.key !== 'late'">

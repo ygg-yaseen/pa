@@ -11,6 +11,7 @@ import { google } from './google.ts';
 import GooglePanel from './GooglePanel.vue';
 import { calendars, reloadMeta, settings } from './meta.ts';
 import MoveCalendar from './MoveCalendar.vue';
+import ReminderPanel from './ReminderPanel.vue';
 import { reminderText } from './reminders.ts';
 import { base, type Calendar, type Settings } from './types.ts';
 
@@ -30,6 +31,7 @@ const lengths = [15, 30, 45, 60, 90, 120].map((m) => ({ value: String(m), label:
   <AppHeader title="Planner settings" />
   <div class="page max-w-3xl">
     <GooglePanel />
+    <ReminderPanel @save="save" />
     <section class="panel flex flex-col gap-4 p-5">
       <h2 class="text-lg-semibold">Calendar</h2>
       <div class="grid gap-4 sm:grid-cols-2">

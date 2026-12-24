@@ -4,22 +4,14 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import PageState from '../../components/PageState.vue';
 import EventLayer from './EventLayer.vue';
 import { google, reloadGoogle, syncNow } from './google.ts';
+import { onNews } from './live.ts';
 import { bump, meta, reloadMeta } from './meta.ts';
 import './planner.css';
-import { base } from './types.ts';
 import { anyOpen, searching, undoLast } from './ui.ts';
 
 const error = ref('');
 const load = () => reloadMeta().then(() => { error.value = ''; }, (e) => { error.value = e.message; });
-/** The server says when something changed, here or in Google Calendar. */
-let stream: EventSource | undefined, again: ReturnType<typeof setTimeout> | undefined, missed = false;
-function listen() {
-  const s = stream = new EventSource(`/api${base}/stream`);
-  s.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.meta) void load(); if (m.events) bump(); if (m.meta || m.google || google.value?.connected) void reloadGoogle(); };
-  s.onopen = () => { if (missed) { missed = false; void load(); bump(); void reloadGoogle(); } };
-  // A browser only tries again by itself as long as it gets no answer at all.
-  s.onerror = () => { missed = true; if (s.readyState === EventSource.CLOSED) again = setTimeout(listen, 3000); };
-}
+let stop = () => {};
 /** Whoever comes back to PA sees at once what is new in Google. */
 let looked = Date.now();
 function back() {
@@ -28,10 +20,11 @@ function back() {
   void syncNow(true).catch(() => {});
 }
 onMounted(() => {
-  void load(); void reloadGoogle(); listen();
+  void load(); void reloadGoogle();
+  stop = onNews((m) => { if (m.meta) void load(); if (m.events) bump(); if (m.meta || m.google || google.value?.connected) void reloadGoogle(); });
   window.addEventListener('focus', back);
 });
-onUnmounted(() => { clearTimeout(again); stream?.close(); window.removeEventListener('focus', back); meta.value = null; google.value = null; });
+onUnmounted(() => { stop(); window.removeEventListener('focus', back); meta.value = null; google.value = null; });
 
 /* These work on every page of the planner. */
 const help = ref(false), free = () => !anyOpen() && !help.value;

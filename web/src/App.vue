@@ -67,6 +67,7 @@ async function signedIn() { await loadMe(); await router.replace({ path: route.p
         </template>
         <RouterView />
       </DesktopShell>
+      <component :is="screens[a.id].background" v-for="a in openApps.filter((x) => screens[x.id].background)" :key="a.id" />
     </template>
   </FrappeUIProvider>
 </template>
