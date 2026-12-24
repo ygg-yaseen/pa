@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { Button, DesktopShell, ErrorMessage, FrappeUIProvider, MobileNav, MobileNavItem, MobileShell, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarLabel, toast } from 'frappe-ui';
-import { computed, ref, watch } from 'vue';
+import { Button, DesktopShell, ErrorMessage, FrappeUIProvider, MobileNav, MobileNavItem, MobileShell, Sidebar, SidebarCollapseToggle, SidebarHeader, SidebarItem, SidebarSection, toast } from 'frappe-ui';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isActive, screens } from './apps/registry.ts';
 import Auth from './pages/Auth.vue';
 import { signOut } from './router.ts';
-import { isMobile, loadError, loadMe, me } from './session.ts';
+import { currentApp, isMobile, loadError, loadMe, me, openApps, slim } from './session.ts';
 
 const route = useRoute();
 const router = useRouter();
-const collapsed = ref(localStorage.getItem('pa-sidebar') === '1');
-watch(collapsed, (v) => localStorage.setItem('pa-sidebar', v ? '1' : '0'));
 
-const on = computed(() => me.value?.apps.filter((a) => a.enabled && screens[a.id]) ?? []);
-const current = computed(() => on.value.find((a) => a.id === route.meta.app) ?? on.value[0]);
+/** Only the app in use shows its pages, until somebody folds or unfolds one. That choice is kept. */
+const folds = ref<Record<string, boolean>>(JSON.parse(localStorage.getItem('pa-folds') ?? '{}'));
+const isFolded = (id: string) => !slim.value && (folds.value[id] ?? currentApp.value?.id !== id);
+function fold(id: string, v: boolean) { folds.value = { ...folds.value, [id]: v }; localStorage.setItem('pa-folds', JSON.stringify(folds.value)); }
+
 const leave = () => signOut().catch((e) => toast.error(e.message));
 const menu = computed(() => [
   { label: 'App Store', icon: 'lucide-layout-grid', onClick: () => router.push('/store') },
@@ -35,9 +36,9 @@ async function signedIn() { await loadMe(); await router.replace({ path: route.p
         <RouterView />
         <template #nav>
           <MobileNav>
-            <template v-if="current">
-              <MobileNavItem v-for="n in screens[current.id].nav.filter((x) => x.mobile)" :key="n.route" :label="n.label" :icon="n.icon" :route="n.route" :active="isActive(n, route.path)" />
-              <MobileNavItem label="More" icon="lucide-menu" route="/more" :active="!screens[current.id].nav.some((n) => n.mobile && isActive(n, route.path))" />
+            <template v-if="currentApp">
+              <MobileNavItem v-for="n in screens[currentApp.id].nav.filter((x) => x.mobile)" :key="n.route" :label="n.label" :icon="n.icon" :route="n.route" :active="isActive(n, route.path)" />
+              <MobileNavItem label="More" icon="lucide-menu" route="/more" :active="!screens[currentApp.id].nav.some((n) => n.mobile && isActive(n, route.path))" />
             </template>
             <template v-else>
               <MobileNavItem label="App Store" icon="lucide-layout-grid" route="/store" :active="route.path === '/store'" />
@@ -48,13 +49,14 @@ async function signedIn() { await loadMe(); await router.replace({ path: route.p
       </MobileShell>
       <DesktopShell v-else class="!h-dvh">
         <template #sidebar>
-          <Sidebar v-model:collapsed="collapsed">
+          <Sidebar v-model:collapsed="slim">
             <SidebarHeader title="PA" :subtitle="me.database" logo="/icon.svg" :menu-items="menu" />
             <div class="flex flex-1 flex-col gap-0.5 overflow-y-auto overflow-x-hidden px-2 pt-1">
-              <template v-for="a in on" :key="a.id">
-                <SidebarLabel divider>{{ a.name }}</SidebarLabel>
+              <SidebarSection v-for="a in openApps" :key="a.id" :label="a.name" :collapsible="openApps.length > 1" :collapsed="openApps.length > 1 && isFolded(a.id)" @update:collapsed="(v) => fold(a.id, Boolean(v))">
                 <SidebarItem v-for="n in screens[a.id].nav" :key="n.route" :label="n.label" :icon="n.icon" :route="n.route" :active="isActive(n, route.path)" />
-              </template>
+              </SidebarSection>
+              <!-- Room for the app in use, such as the planner's small month. -->
+              <div v-show="!slim" id="app-side" class="mt-6 empty:hidden" />
             </div>
             <div class="flex flex-col gap-0.5 p-2">
               <SidebarItem label="App Store" icon="lucide-layout-grid" route="/store" />

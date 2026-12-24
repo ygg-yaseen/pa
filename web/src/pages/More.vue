@@ -4,10 +4,10 @@ import { computed } from 'vue';
 import { screens } from '../apps/registry.ts';
 import AppHeader from '../components/AppHeader.vue';
 import { signOut } from '../router.ts';
-import { me } from '../session.ts';
+import { currentApp, me, openApps } from '../session.ts';
 
-/** The first app's main screens are already in the bar below. */
-const groups = computed(() => (me.value?.apps.filter((a) => a.enabled && screens[a.id]) ?? []).map((a, i) => ({ name: a.name, nav: screens[a.id].nav.filter((n) => i > 0 || !n.mobile) })).filter((g) => g.nav.length));
+/** The main screens of the app in use are already in the bar below. */
+const groups = computed(() => openApps.value.map((a) => ({ name: a.name, nav: screens[a.id].nav.filter((n) => a !== currentApp.value || !n.mobile) })).filter((g) => g.nav.length));
 const leave = () => signOut().catch((e) => toast.error(e.message));
 </script>
 <template>

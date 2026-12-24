@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { post } from './api.ts';
 import { screens } from './apps/registry.ts';
-import { isOn, loadMe, me } from './session.ts';
+import { currentApp, isOn, loadMe, me, usedApp } from './session.ts';
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -16,10 +16,11 @@ export const router = createRouter({
 router.beforeEach(async (to) => {
   if (me.value === undefined) await loadMe();
   if (!me.value) return true; // the sign-in screen is shown instead of the page
-  if (to.meta.home) return `/${Object.keys(screens).find(isOn) ?? 'store'}`;
+  if (to.meta.home) return `/${currentApp.value?.id ?? 'store'}`;
   if (to.meta.app && !isOn(to.meta.app as string)) return '/store';
   return true;
 });
+router.afterEach((to) => { if (typeof to.meta.app === 'string') usedApp.value = to.meta.app; });
 /** After an update, a page that is still open asks for files that are gone. Loading the address afresh gets the new ones. */
 router.onError((_error, to, from) => { if (from.matched.length) location.assign(to.fullPath); });
 
