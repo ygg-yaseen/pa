@@ -1,0 +1,37 @@
+<script setup lang="ts">
+import { Button, toast } from 'frappe-ui';
+import { ref } from 'vue';
+import { patch } from '../../api.ts';
+import CalendarDialog from './CalendarDialog.vue';
+import { calendars, meta, reloadMeta } from './meta.ts';
+import MiniMonth from './MiniMonth.vue';
+import { base, type Calendar } from './types.ts';
+
+defineProps<{ day: number; from: number; to: number }>();
+const emit = defineEmits<{ pick: [number] }>();
+const editing = ref<{ calendar?: Calendar } | null>(null);
+/** Shown at once; the server hears about it afterwards. */
+async function show(ids: number[], visible: boolean) {
+  meta.value!.calendars.forEach((c) => { if (ids.includes(c.id)) c.visible = visible; });
+  try { await Promise.all(ids.map((id) => patch(`${base}/calendars/${id}`, { visible }))); } catch (e) { toast.error((e as Error).message); await reloadMeta(); }
+}
+</script>
+<template>
+  <div class="flex flex-col gap-5">
+    <MiniMonth :day="day" :from="from" :to="to" @pick="(d) => emit('pick', d)" />
+    <section>
+      <div class="flex items-center ps-1.5"><h2 class="flex-1 text-base-semibold">Calendars</h2><Button variant="ghost" icon="lucide-plus" label="Add a calendar" tooltip="Add a calendar" @click="editing = {}" /></div>
+      <ul class="mt-1 flex flex-col">
+        <li v-for="c in calendars" :key="c.id" class="group flex items-center rounded-4 hover:bg-surface-gray-2">
+          <button type="button" role="checkbox" :aria-checked="c.visible" class="flex min-w-0 flex-1 items-center gap-2 rounded-4 px-1.5 py-1.5 text-start text-base text-ink-gray-8 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3" @click="show([c.id], !c.visible)">
+            <span class="grid size-4 shrink-0 place-items-center rounded-[4px] border-2" :style="{ borderColor: c.color, background: c.visible ? c.color : 'transparent' }"><span v-if="c.visible" class="lucide-check size-3 text-white" aria-hidden="true" /></span>
+            <span class="truncate">{{ c.name }}</span>
+          </button>
+          <Button variant="ghost" icon="lucide-pencil" :label="`Change ${c.name}`" class="opacity-0 focus-visible:opacity-100 group-hover:opacity-100" @click="editing = { calendar: c }" />
+        </li>
+      </ul>
+    </section>
+    <slot />
+    <CalendarDialog v-if="editing" v-bind="editing" @close="editing = null" />
+  </div>
+</template>

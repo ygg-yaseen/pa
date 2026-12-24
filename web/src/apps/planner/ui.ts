@@ -1,0 +1,60 @@
+import { toast } from 'frappe-ui';
+import { ref, shallowRef } from 'vue';
+import { del, patch, post } from '../../api.ts';
+import { bump } from './meta.ts';
+import { base, type Item, type Scope, type When } from './types.ts';
+
+/** What can be sent for an event. */
+export type EventBody = { calendar_id: number; title: string; notes: string | null; location: string | null; when: When; rule: string | null; color: number | null; busy: boolean; reminders: number[] | null };
+/** What is already known about a new event. */
+export type Start = Partial<Omit<EventBody, 'when'>> & { when: When };
+
+/** Everything that opens over a page. EventLayer.vue shows it, any screen may ask for it. */
+export const detail = shallowRef<{ item: Item; el: Element } | null>(null);
+export const draft = ref<Start | null>(null); // a new event, already drawn on the calendar
+export const editing = shallowRef<{ item?: Item; start?: Start } | null>(null);
+export const question = shallowRef<{ verb: 'Change' | 'Delete'; choices: Scope[]; answer: (s: Scope | null) => void } | null>(null);
+/** An event shown at its new place while the change is on its way. */
+export const moving = shallowRef<{ key: string; when: When } | null>(null);
+
+export const itemKey = (i: Item) => `${i.event}/${i.origin ?? ''}`;
+export const anyOpen = () => Boolean(detail.value || draft.value || editing.value || question.value);
+export function closeAll() { detail.value = null; draft.value = null; editing.value = null; question.value?.answer(null); }
+
+const ask = (verb: 'Change' | 'Delete', choices: Scope[]) => (choices.length === 1 ? Promise.resolve(choices[0]) : new Promise<Scope | null>((resolve) => {
+  question.value = { verb, choices, answer: (s) => { question.value = null; resolve(s); } };
+}));
+
+let last = '', shown: string | number | undefined;
+async function takeBack(key: string) {
+  if (last === key) last = '';
+  try { await post(`${base}/undo`, { undo: key }); toast.success('Undone'); } catch (e) { toast.error((e as Error).message); }
+  bump();
+}
+/** Every change to the calendar can be taken back, from the message or with ⌘Z. */
+export const undoLast = () => { if (last) { toast.dismiss(shown); void takeBack(last); } };
+function done(said: string, { undo }: { undo: string }) {
+  if (last) toast.dismiss(shown); // only the last change can be taken back
+  last = undo;
+  bump();
+  shown = toast.success(said, { action: { label: 'Undo', onClick: () => takeBack(undo) } });
+}
+
+export async function addEvent(body: Partial<EventBody> & Start) { done('Added', await post<{ undo: string }>(`${base}/events`, body)); }
+
+/** False when the person changed their mind about which events of a series to change. */
+export async function changeEvent(i: Item, body: Partial<EventBody>, said = 'Saved'): Promise<boolean> {
+  const scope = i.repeats ? await ask('Change', body.calendar_id !== undefined ? ['all'] : body.rule !== undefined ? ['following', 'all'] : ['one', 'following', 'all']) : 'all';
+  if (!scope) return false;
+  done(said, await patch<{ undo: string }>(`${base}/events/${i.event}`, { ...body, scope, ...(i.origin ? { origin: i.origin } : {}) }));
+  return true;
+}
+export async function moveEvent(i: Item, when: When) {
+  moving.value = { key: itemKey(i), when };
+  try { if (!(await changeEvent(i, { when }, 'Moved'))) moving.value = null; } catch (e) { moving.value = null; toast.error((e as Error).message); }
+}
+export async function removeEvent(i: Item): Promise<boolean> {
+  const scope = i.repeats ? await ask('Delete', ['one', 'following', 'all']) : 'all';
+  if (!scope) return false;
+  try { done('Deleted', await del<{ undo: string }>(`${base}/events/${i.event}?scope=${scope}${i.origin ? `&origin=${i.origin}` : ''}`)); return true; } catch (e) { toast.error((e as Error).message); return false; }
+}

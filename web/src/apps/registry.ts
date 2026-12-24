@@ -26,6 +26,21 @@ export const screens: Record<string, AppScreens> = {
       ],
     },
   },
+  planner: {
+    icon: 'lucide-calendar-days',
+    nav: [
+      { label: 'Calendar', icon: 'lucide-calendar-days', route: '/planner/calendar', mobile: true },
+      { label: 'Planner settings', icon: 'lucide-settings-2', route: '/planner/settings' },
+    ],
+    routes: {
+      path: '/planner', meta: { app: 'planner' }, component: () => import('./planner/Layout.vue'),
+      children: [
+        { path: '', redirect: '/planner/calendar' },
+        { path: 'calendar', component: () => import('./planner/Calendar.vue') },
+        { path: 'settings', component: () => import('./planner/Settings.vue') },
+      ],
+    },
+  },
 };
 export const soonIcons: Record<string, string> = { finance: 'lucide-wallet', wishlist: 'lucide-heart' };
 export const isActive = (n: NavItem, path: string) => (n.exact ? path === n.route : path === n.route || path.startsWith(`${n.route}/`));
