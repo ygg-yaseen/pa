@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { callIn } from '../../../shared/calls.ts';
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
 import { HttpError } from '../../http.ts';
 import type { Base, Info } from './google/convert.ts';
@@ -19,8 +20,10 @@ export type Item = Content & {
   event: number; origin: string | null; calendar_id: number; all_day: boolean;
   /** Dates for all-day events, the last day included; moments in time for the others. */
   start: string; end: string; time_zone: string; rule: string | null; repeats: boolean; changed: boolean;
+  /** Where to join it by video */
+  call?: string;
   /** What only Google knows, and why it did not take the last change */
-  google: Omit<Info, 'uid' | 'emails'> | null; refused: string | null;
+  google: Omit<Info, 'uid' | 'emails' | 'call'> | null; refused: string | null;
 };
 
 const CONTENT = ['title', 'notes', 'location', 'color', 'busy', 'reminders'] as const;
@@ -40,7 +43,8 @@ export function itemOf(r: Row, start: number, end: number, master = r): Item {
     event: master.id, origin: repeats(s) ? r.origin ?? keyOf(s.allDay, start) : null, calendar_id: r.calendar_id, ...contentOf(r),
     all_day: r.all_day, start: r.all_day ? dateOf(start / DAY) : new Date(start).toISOString(), end: r.all_day ? dateOf(Math.max(start, end - DAY) / DAY) : new Date(end).toISOString(),
     time_zone: r.time_zone, rule: forReading(s, s.rule), repeats: repeats(s), changed: r !== master,
-    google: info && { link: info.link, call: info.call, locked: info.locked, answer: info.answer, guests: info.guests }, refused: r.google_error ?? master.google_error,
+    call: info?.call ?? callIn(r.location, r.notes),
+    google: info && { link: info.link, locked: info.locked, answer: info.answer, guests: info.guests }, refused: r.google_error ?? master.google_error,
   };
 }
 const touches = (start: number, end: number, from: number, to: number) => start < to && (end > from || start >= from);

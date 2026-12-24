@@ -18,7 +18,8 @@ export type Item = When & {
   event: number; origin: string | null; calendar_id: number; title: string; notes: string | null; location: string | null;
   color: number | null; busy: boolean; reminders: number[] | null; rule: string | null; repeats: boolean; changed: boolean;
   /** What only Google knows. `locked`: somebody else's event, of which only the colour, the reminders and `busy` are yours. */
-  google: { link?: string; call?: string; locked?: boolean; answer?: Answer; guests?: Guest[] } | null;
+  call?: string;
+  google: { link?: string; locked?: boolean; answer?: Answer; guests?: Guest[] } | null;
   /** Why Google did not take the last change */
   refused: string | null;
 };

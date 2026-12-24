@@ -60,7 +60,7 @@ const isPast = computed(() => spanOf(props.item).last < localDay(new Date()));
       <div class="flex gap-2.5"><dt><span class="lucide-calendar mt-0.5 block size-4 text-ink-gray-5" /><span class="sr-only">Calendar</span></dt><dd class="min-w-0"><p class="truncate">{{ calendar?.name }}<span v-if="locked" class="text-ink-gray-5"> · can only be read</span><span v-else-if="host" class="text-ink-gray-5"> · from {{ host }}</span></p><a v-if="google?.link" :href="google.link" target="_blank" rel="noreferrer" class="mt-0.5 inline-flex items-center gap-1 text-ink-gray-5 underline hover:text-ink-gray-8">Open in Google Calendar</a></dd></div>
     </dl>
     <footer class="flex items-center gap-2">
-      <Button v-if="google?.call && !isPast" variant="solid" icon-left="lucide-video" label="Join" :href="google.call" />
+      <Button v-if="item.call && !isPast" variant="solid" icon-left="lucide-video" label="Join" :href="item.call" />
       <template v-if="!locked"><Button icon-left="lucide-pencil" label="Edit" @click="edit" /><Button icon-left="lucide-trash-2" label="Delete" @click="remove" /></template>
       <span class="flex-1" />
       <Dropdown :options="[{ label: 'Duplicate', icon: 'lucide-copy', onClick: copy }]" align="end"><Button variant="ghost" icon="lucide-ellipsis" label="More" /></Dropdown>

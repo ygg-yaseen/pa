@@ -45,7 +45,7 @@ export async function reminders(db: Pool, zone: string, now = Date.now()): Promi
       const at = e.all_day ? instant(first * DAY - minutes * MINUTE, zone) : Date.parse(e.start) - minutes * MINUTE, on = day(first, at);
       const text = e.all_day ? `${on || 'Today'}${last > first ? ` until ${names.format(last * DAY)}` : ''}`
         : `${on ? `${on}, ` : ''}${last > first ? `from ${clockText(clockOf(e.start), clock)}` : rangeText(clockOf(e.start), clockOf(e.end) || 1440, clock)}`;
-      found.push({ key: `event ${e.event} ${e.origin ?? ''} ${minutes}`, at, title: short(e.title || '(No title)', 200), text: say(text[0].toUpperCase() + text.slice(1), place), path, ...(e.google?.call ? { call: e.google.call } : {}) });
+      found.push({ key: `event ${e.event} ${e.origin ?? ''} ${minutes}`, at, title: short(e.title || '(No title)', 200), text: say(text[0].toUpperCase() + text.slice(1), place), path, ...(e.call ? { call: e.call } : {}) });
     }
   }
   const due = open.filter((t) => t.due !== null && t.parent_id === null);

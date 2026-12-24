@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { ok, start, userDb } from './start.ts';
 
 const { reminders } = await import('../apps/planner/reminders.ts');
+const { callIn } = await import('../../shared/calls.ts');
 start('planner');
 const P = '/apps/planner', KOL = 'Asia/Kolkata', NOW = Date.parse('2026-12-25T08:00:00+05:30');
 const timed = (start: string, end: string) => ({ all_day: false, start: `${start}:00+05:30`, end: `${end}:00+05:30`, time_zone: KOL });
@@ -30,6 +31,25 @@ test('events: as the calendar says, or as they say themselves', async () => {
     'Sat 26 21:00 Flight: From 10 pm',
     'Sat 26 22:00 Flight: From 10 pm',
   ]);
+  await clear();
+});
+
+test('a link into a video call is found in the place or in the notes', async () => {
+  const found = {
+    'https://meet.google.com/abc-defg-hij': 'https://meet.google.com/abc-defg-hij',
+    'Join Zoom Meeting\nhttps://us02web.zoom.us/j/123?pwd=aB1.\n\nFind your number: https://us02web.zoom.us/u/kd1': 'https://us02web.zoom.us/j/123?pwd=aB1',
+    'Help <https://support.zoom.us/hc> or <a href="https://acme.zoom.us/j/9?pwd=x&amp;from=mail">join</a>': 'https://acme.zoom.us/j/9?pwd=x&from=mail',
+    '(https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d)': 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_x%40thread.v2/0?context=%7b%7d',
+    'Options: https://teams.microsoft.com/meetingOptions/?id=1': undefined, 'https://acme.webex.com/acme/j.php?MTID=m1': 'https://acme.webex.com/acme/j.php?MTID=m1',
+    'https://facetime.apple.com/join#v=1&p=a': 'https://facetime.apple.com/join#v=1&p=a', 'http://zoom.us/j/1': undefined, 'https://zoom.us.example.com/j/1': undefined,
+    'https://example.com/zoom.us/j/1': undefined, 'https://maps.example.com/clinic': undefined, 'Room 4': undefined, 'https://zoom.us/download': undefined,
+  };
+  for (const [text, link] of Object.entries(found)) assert.equal(callIn(text), link, text);
+  assert.equal(callIn(null, 'https://meet.jit.si/OurRoom'), 'https://meet.jit.si/OurRoom');
+
+  await add('Stand-up', timed('2026-12-25T10:00', '2026-12-25T10:30'), { notes: 'Join: https://zoom.us/j/42' });
+  await add('Lunch', timed('2026-12-25T13:00', '2026-12-25T14:00'), { location: 'https://maps.example.com/cafe' });
+  assert.deepEqual((await reminders(await userDb(), KOL, NOW)).map((r) => [r.title, r.call]), [['Stand-up', 'https://zoom.us/j/42'], ['Lunch', undefined]]);
   await clear();
 });
 

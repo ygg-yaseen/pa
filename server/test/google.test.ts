@@ -103,7 +103,7 @@ test('what is added, changed and deleted in Google comes to PA', async () => {
   const g = gTimed('Call', '2027-01-05T09:00:00+05:30', '2027-01-05T09:30:00+05:30', { attendees: [{ email: ME, self: true, responseStatus: 'accepted' }, { email: 'b@example.com', displayName: 'B', responseStatus: 'needsAction' }], hangoutLink: 'https://meet.example.com/abc' });
   await sync();
   const [e] = await named('Call');
-  assert.deepEqual([e.google.call, e.google.answer, e.google.guests.length, e.google.locked], ['https://meet.example.com/abc', 'accepted', 2, undefined]);
+  assert.deepEqual([e.call, e.google.answer, e.google.guests.length, e.google.locked], ['https://meet.example.com/abc', 'accepted', 2, undefined]);
   patch(ME, g.id, { summary: 'Longer call', end: { dateTime: '2027-01-05T10:00:00+05:30' } });
   await sync();
   assert.deepEqual((await named('Longer call')).map((x: any) => [x.event, x.end]), [[e.event, '2027-01-05T04:30:00.000Z']]);
