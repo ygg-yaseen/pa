@@ -1,20 +1,13 @@
 // Runs against the local PostgreSQL using throw-away databases that are dropped at the end.
+import { close, config, db, open } from './databases.ts';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { after, before, test } from 'node:test';
-import type { AddressInfo } from 'node:net';
 import pg from 'pg';
-
-const stamp = Date.now().toString(36);
-process.env.PA_CONTROL_DB = `patest_${stamp}_control`;
-process.env.PA_DB_PREFIX = `patest_${stamp}_`;
-const { config } = await import('../config.ts');
-const db = await import('../db.ts');
-const { createApp } = await import('../app.ts');
 
 const master = 'master-pass-1', pass = 'alice-pass-12';
 let base = '';
-let server: ReturnType<ReturnType<typeof createApp>['listen']>;
 
 async function call(method: string, path: string, body?: unknown, cookie = '', headers: Record<string, string> = { 'x-pa': '1' }) {
   const r = await fetch(base + path, { method, headers: { ...headers, cookie, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -24,23 +17,17 @@ async function call(method: string, path: string, body?: unknown, cookie = '', h
   return { status: r.status, data, cookie: r.headers.get('set-cookie')?.split(';')[0] ?? '' };
 }
 
-before(async () => {
-  await db.initControl();
-  server = createApp().listen(0, '127.0.0.1');
-  await new Promise((r) => server.once('listening', r));
-  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-});
-after(async () => {
-  server.closeAllConnections(); server.close();
-  for (const n of ['alice', 'bob']) await db.dropDatabase(n);
-  await db.closeAll();
-  const c = new pg.Client({ connectionString: config.adminUrl });
-  await c.connect();
-  await c.query(`drop database if exists ${pg.escapeIdentifier(config.controlDb)} with (force)`);
-  await c.end();
-});
+before(async () => { base = await open(); });
+after(close);
 
 let alice = '', bob = '';
+
+test('tests cannot get at the real databases', () => {
+  const { PA_CONTROL_DB: _, ...env } = process.env;
+  const r = spawnSync(process.execPath, ['server/config.ts'], { env, encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Tests must import/);
+});
 
 test('setup, databases, isolation', async () => {
   assert.equal((await call('POST', '/databases', { master, name: 'alice', login: 'alice', password: pass })).status, 409);
