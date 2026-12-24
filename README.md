@@ -63,6 +63,7 @@ Back up with `pg_dump pa_<database>`.
 
 - **Today** shows one day: overdue and open tasks, card payments, habits, a note that saves itself, and the hours beside it. **Calendar** shows a month, a week, a day or a list. Drag to add, move or stretch events, and drag tasks onto a day or an hour.
 - Tasks can be typed in one go: `Pay rent tomorrow 5pm !high #home`. Press `?` for the keyboard shortcuts, `/` to search, and ⌘Z to take back the last change.
+- An event with a link to a video call (Google Meet, Zoom, Teams and others) in its place or notes gets a **Join** button, in its reminder too.
 - Credit card bills appear on the day they are due. They come from the Credit Card app and are never sent to Google.
 
 ### Google Calendar
