@@ -1,11 +1,12 @@
 import { ref } from 'vue';
+import { clockText, rangeText } from '../../../../shared/clock.ts';
 import { DAY, dateOf, dayOf, weekday, ymd } from '../../../../shared/days.ts';
 import { settings } from './meta.ts';
 import type { When } from './types.ts';
 
 export { dateOf, dayOf, weekday, ymd };
 export const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const HALF_DAY = 720, WHOLE_DAY = 1440; // minutes
+export const WHOLE_DAY = 1440; // minutes
 
 /** Days are numbers here, see shared/days.ts. These read a moment on the clock of this computer. */
 export const localDay = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY;
@@ -24,20 +25,11 @@ window.addEventListener('focus', tick);
 export const todayDay = () => localDay(now.value);
 
 const two = (n: number) => String(n).padStart(2, '0');
-const within = (minutes: number) => ((minutes % WHOLE_DAY) + WHOLE_DAY) % WHOLE_DAY;
-export function clock(minutes: number, half = true) {
-  const h = Math.floor(within(minutes) / 60), m = within(minutes) % 60;
-  if (settings.value.clock === '24') return `${two(h)}:${two(m)}`;
-  return `${h % 12 || 12}${m ? `:${two(m)}` : ''}${half ? (h < 12 ? '\u00a0am' : '\u00a0pm') : ''}`; // a time never breaks over two lines
-}
+export const clock = (minutes: number, half = true) => clockText(minutes, settings.value.clock, half);
 /** Where room is short: 7 am, but 9:30 */
-export const shortClock = (minutes: number) => clock(minutes, within(minutes) % 60 === 0);
+export const shortClock = (minutes: number) => clock(minutes, minutes % 60 === 0);
 export const time = (d: Date) => clock(minutesOf(d));
-/** 3 – 4:30 pm: names the half of the day once when both ends share it. */
-export function clockRange(from: number, to: number) {
-  const same = Math.floor(from / HALF_DAY) === Math.floor(to / HALF_DAY);
-  return from === to ? clock(from) : `${clock(from, !same)}\u00a0–\u2060\u00a0${clock(to)}`;
-}
+export const clockRange = (from: number, to: number) => rangeText(from, to, settings.value.clock);
 export const toMinutes = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
 export const toClock = (minutes: number) => `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
 /** For the time fields, which take a day.js pattern. */

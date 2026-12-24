@@ -6,6 +6,7 @@ import { HttpError } from '../../http.ts';
 import { googleRouter, keepOne } from './google-routes.ts';
 import { between, changeEvent, createEvent, mayWrite, removeEvent, search } from './events.ts';
 import { listen, tell } from './live.ts';
+import { reminders } from './reminders.ts';
 import type { When } from './series.ts';
 import { readSettings, writeSettings } from './settings.ts';
 import { taskRouter } from './task-routes.ts';
@@ -70,6 +71,8 @@ router.patch('/settings', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** What to be reminded of next, for the Mac to say it even when PA is closed. */
+router.get('/reminders', async (req, res) => { res.json(await reminders(req.db, z.object({ zone }).parse(req.query).zone)); });
 /** Stays open and says when to load again, so changes made elsewhere show up by themselves. */
 router.get('/stream', (req, res) => {
   res.set({ 'Content-Type': 'text/event-stream', Connection: 'keep-alive' });

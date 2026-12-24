@@ -9,9 +9,10 @@ const schema = z.object({
   length: z.number().int().min(5).max(480), // minutes of a new event
   default_calendar: z.number().int().nullable(),
   show_tasks: z.boolean(), // on the calendar
+  task_reminder: time.nullable(), // when to be reminded of the tasks that only have a day; null: not at all
 }).strict();
 export type Settings = z.infer<typeof schema>;
-const defaults: Settings = { week_start: 0, clock: '12', day_start: '09:00', day_end: '18:00', length: 60, default_calendar: null, show_tasks: true };
+const defaults: Settings = { week_start: 0, clock: '12', day_start: '09:00', day_end: '18:00', length: 60, default_calendar: null, show_tasks: true, task_reminder: '09:00' };
 
 export async function readSettings(db: Pool): Promise<Settings> {
   const { rows } = await db.query('select key, value from pl_setting');
