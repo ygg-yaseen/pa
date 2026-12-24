@@ -15,11 +15,11 @@ watch(collapsed, (v) => localStorage.setItem('pa-sidebar', v ? '1' : '0'));
 const on = computed(() => me.value?.apps.filter((a) => a.enabled && screens[a.id]) ?? []);
 const current = computed(() => on.value.find((a) => a.id === route.meta.app) ?? on.value[0]);
 const leave = () => signOut().catch((e) => toast.error(e.message));
-const menu = [
+const menu = computed(() => [
   { label: 'App Store', icon: 'lucide-layout-grid', onClick: () => router.push('/store') },
   { label: 'Settings', icon: 'lucide-settings', onClick: () => router.push('/settings') },
-  { label: 'Sign out', icon: 'lucide-log-out', onClick: leave },
-];
+  ...(me.value?.signIn ? [{ label: 'Sign out', icon: 'lucide-log-out', onClick: leave }] : []),
+]);
 /** Opens the page the address asks for, or the first app. `force` because the address has not changed. */
 async function signedIn() { await loadMe(); await router.replace({ path: route.path, query: route.query, force: true }); }
 </script>

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { control, createDatabase, dropDatabase, migrate, names, openPool } from './db.ts';
 import { hashPassword, openWithPassword, sealWithPassword, verifyPassword } from './crypto.ts';
 import { clientKey, guarded, HttpError } from './http.ts';
-import { clearCookie, endSession, requireSession, startSession } from './sessions.ts';
+import { clearCookie, endSession, requireSession, setSignIn, signInIsOff, startSession } from './sessions.ts';
 import { apps } from './apps/registry.ts';
 
 const dbName = z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_]{1,29}$/, 'Database name: 2-30 characters, small letters, numbers or _, starting with a letter');
@@ -80,6 +80,7 @@ api.post('/databases/delete', async (req, res) => {
   await unlock(clientKey(req), b.name, null, b.password);
   await dropDatabase(b.name);
   await control.query('delete from tenant where name=$1', [b.name]);
+  await setSignIn(b.name, true);
   res.json({ ok: true });
 });
 
@@ -111,6 +112,15 @@ api.post('/password', async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Both ways need the password: to prove who is asking, and so nobody turns sign-in back on without knowing it. */
+api.post('/sign-in', async (req, res) => {
+  const b = z.object({ required: z.boolean(), password }).parse(req.body);
+  const secret = await unlock(clientKey(req), req.session.name, null, b.password);
+  await setSignIn(req.session.name, b.required);
+  if (b.required) await startSession(res, req.session.name, secret); // whoever turned it on stays signed in
+  res.json({ ok: true });
+});
+
 /* ---------- app store ---------- */
 
 api.get('/me', async (req, res) => {
@@ -119,6 +129,7 @@ api.get('/me', async (req, res) => {
   res.json({
     database: req.session.name,
     login: req.session.login,
+    signIn: !(await signInIsOff(req.session.name)),
     apps: apps.map(({ id, name, tagline, features, router }) => ({
       id, name, tagline, features, available: Boolean(router), enabled: state.get(id) === true, hasData: state.has(id),
     })),

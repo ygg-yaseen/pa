@@ -30,6 +30,7 @@ Open http://localhost:4400. On first use you will:
 - Each database has exactly one login, its own PostgreSQL database and its own PostgreSQL role. Other PA roles cannot connect to it.
 - The role's password is random and stored encrypted (AES-256-GCM) with a key derived from your password (scrypt). Sessions hold it encrypted with a key derived from your cookie, so the control database alone cannot open your data.
 - Sign-in locks for five minutes after five wrong attempts. Sessions end after 12 hours without use.
+- You can turn sign-in off for one database in *Settings*, with its password. Anyone using this computer can then open it. Other devices, other websites and requests through a proxy still need the password. The same page turns sign-in on again.
 - Creating or listing databases needs the master password. Deleting one also needs that database's own password.
 - The server listens on this computer only. To use it from elsewhere, put it behind HTTPS and set `PA_SECURE_COOKIE` and `PA_ALLOWED_HOSTS`.
 - Only the last 4 digits of a card are stored.

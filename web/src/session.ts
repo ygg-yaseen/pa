@@ -2,7 +2,8 @@ import { ref, watchEffect } from 'vue';
 import { type ApiError, get, whenSignedOut } from './api.ts';
 
 export type AppInfo = { id: string; name: string; tagline: string; features: string[]; available: boolean; enabled: boolean; hasData: boolean };
-export type Me = { database: string; login: string; apps: AppInfo[] };
+/** signIn: whether this database asks for a sign-in, or opens by itself on this computer. */
+export type Me = { database: string; login: string; signIn: boolean; apps: AppInfo[] };
 
 /** undefined: not known yet; null: signed out. */
 export const me = ref<Me | null>();

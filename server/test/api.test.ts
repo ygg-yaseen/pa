@@ -1,5 +1,6 @@
 // Runs against the local PostgreSQL using throw-away databases that are dropped at the end.
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { after, before, test } from 'node:test';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
@@ -115,6 +116,43 @@ test('search, groups, dashboard and export', async () => {
   assert.equal(d.byCategory.length, 1);
   assert.equal(d.open.length, 1);
   assert.match(await get('/transactions/export'), /BIG TV/);
+});
+
+test('sign-in can be turned off for one database, on this computer only', async () => {
+  // fetch does not allow a different Host header
+  const me = (headers: Record<string, string> = {}) => new Promise<number>((ok, bad) => {
+    request(`${base}/me`, { headers }, (r) => { r.resume(); ok(r.statusCode!); }).on('error', bad).end();
+  });
+  assert.equal((await call('GET', '/me', undefined, alice)).data.signIn, true);
+  assert.equal((await call('POST', '/sign-in', { required: false, password: pass })).status, 401); // not signed in
+  assert.equal((await call('POST', '/sign-in', { required: false, password: 'wrong' }, alice)).status, 401);
+  assert.equal(await me(), 401);
+
+  assert.equal((await call('POST', '/sign-in', { required: false, password: pass }, alice)).status, 200);
+  await db.closePool('alice'); // as after a restart: nobody has given a password yet
+  const open = await call('GET', '/me');
+  assert.deepEqual([open.status, open.data.database, open.data.login, open.data.signIn], [200, 'alice', 'alice', false]);
+  assert.equal((await call('GET', `${cc}/cards`)).data.length, 1);
+  assert.equal((await call('GET', '/me', undefined, bob)).data.database, 'bob'); // signing in still opens your own
+  assert.equal((await call('GET', '/me', undefined, `pa_session=${'a'.repeat(64)}`)).data.database, 'alice');
+  assert.equal(await me({ 'sec-fetch-site': 'same-origin' }), 200);
+  assert.equal(await me({ 'sec-fetch-site': 'cross-site' }), 401);
+  assert.equal(await me({ 'x-forwarded-for': '203.0.113.9' }), 401);
+  config.allowedHosts.push('pa.test');
+  assert.equal(await me({ host: 'pa.test' }), 401);
+  config.allowedHosts.pop();
+  assert.equal(await me({ host: 'pa.test' }), 403);
+
+  // PA's own connection is used, but only with the rights of the database's role
+  const { rows } = await (await db.openPool('alice', null)).query('select current_user as who, session_user as via');
+  assert.equal(rows[0].who, db.names('alice').role);
+  assert.notEqual(rows[0].via, rows[0].who);
+
+  assert.equal((await call('POST', '/sign-in', { required: true, password: 'wrong' })).status, 401);
+  const on = await call('POST', '/sign-in', { required: true, password: pass });
+  assert.equal(on.status, 200);
+  assert.equal(await me(), 401);
+  assert.equal((await call('GET', '/me', undefined, on.cookie)).data.signIn, true); // whoever turned it on stays in
 });
 
 test('password change, sign out, lockout, delete', async () => {

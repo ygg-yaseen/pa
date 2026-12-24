@@ -95,12 +95,14 @@ export async function setRolePassword(name: string, password: string) {
 
 const pools = new Map<string, Promise<pg.Pool>>();
 
-export function openPool(name: string, password: string): Promise<pg.Pool> {
+/** Without a password (sign-in turned off), PA's own connection takes on the database's role. */
+export function openPool(name: string, password: string | null): Promise<pg.Pool> {
   let p = pools.get(name);
   if (!p) {
     p = (async () => {
       const { db, role } = names(name);
-      const pool = new pg.Pool({ connectionString: urlFor(db, role, password), max: 5, idleTimeoutMillis: 60_000 });
+      const who = password === null ? { connectionString: urlFor(db), options: `-c role=${role}` } : { connectionString: urlFor(db, role, password) };
+      const pool = new pg.Pool({ ...who, max: 5, idleTimeoutMillis: 60_000 });
       pool.on('error', (e) => console.error('pool:', e.message));
       try { await migrateAll(pool); } catch (e) { await pool.end(); throw e; }
       return pool;

@@ -17,6 +17,6 @@ const leave = () => signOut().catch((e) => toast.error(e.message));
     <SidebarLabel>PA</SidebarLabel>
     <SidebarItem label="App Store" icon="lucide-layout-grid" route="/store" />
     <SidebarItem label="Settings" icon="lucide-settings" route="/settings" />
-    <SidebarItem label="Sign out" icon="lucide-log-out" @click="leave" />
+    <SidebarItem v-if="me?.signIn" label="Sign out" icon="lucide-log-out" @click="leave" />
   </div>
 </template>
