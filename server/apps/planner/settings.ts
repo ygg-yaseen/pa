@@ -10,10 +10,11 @@ const schema = z.object({
   default_calendar: z.number().int().nullable(),
   show_tasks: z.boolean(), // on the calendar
   hidden_apps: z.array(z.string().max(40)).max(40), // other apps whose days are not shown
+  app_reminder: z.number().int().min(0).max(14).nullable(), // how many days ahead to be reminded of what other apps want done, such as a payment; null: not at all
   task_reminder: time.nullable(), // when to be reminded of the tasks that only have a day; null: not at all
 }).strict();
 export type Settings = z.infer<typeof schema>;
-const defaults: Settings = { week_start: 0, clock: '12', day_start: '09:00', day_end: '18:00', length: 60, default_calendar: null, show_tasks: true, hidden_apps: [], task_reminder: '09:00' };
+const defaults: Settings = { week_start: 0, clock: '12', day_start: '09:00', day_end: '18:00', length: 60, default_calendar: null, show_tasks: true, hidden_apps: [], app_reminder: 1, task_reminder: '09:00' };
 
 export async function readSettings(db: Pool): Promise<Settings> {
   const { rows } = await db.query('select key, value from pl_setting');

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { call, cookie, ok, origin, start } from './start.ts';
+import { call, cookie, ok, origin, start, userDb } from './start.ts';
+
+const { reminders } = await import('../apps/planner/reminders.ts');
 
 start('planner', () => ok('POST', '/apps/credit-card/enable'));
 const P = '/apps/planner', C = '/apps/credit-card';
@@ -28,6 +30,23 @@ test('card payments stand on the day they are due', async () => {
   const [first] = await ok('GET', `${P}/days?to=2099-01-07`);
   assert.deepEqual([first.app, first.text, first.path, first.color], ['credit-card', 'Statement of November 2098', `/credit-card/statements/${bills.dated}`, 'var(--card-2)']);
   assert.equal((await call('GET', `${P}/days`)).status, 400);
+});
+
+test('a payment that is still open is named ahead and on the day', async () => {
+  const list = async () => (await reminders(await userDb(), 'Asia/Kolkata', Date.parse('2098-12-15T08:00:00+05:30'))).map((r) => [r.at, r.title, r.text.replaceAll('\u00a0', ' '), r.path]);
+  const beta = `/credit-card/statements/${bills.dated}`, alpha = `/credit-card/statements/${bills.dec}`;
+  const day = (d: string, h = '03:30') => `${d}T${h}:00.000Z`;
+  assert.deepEqual(await list(), [
+    [day('2098-12-19'), 'Beta bill', '₹75.00 · due tomorrow', beta], [day('2098-12-20'), 'Beta bill', '₹75.00 · due today', beta],
+    [day('2099-01-07'), 'Alpha bill', '₹1,23,456.50 · due tomorrow', alpha], [day('2099-01-08'), 'Alpha bill', '₹1,23,456.50 · due today', alpha],
+  ]);
+  await ok('PATCH', `${P}/settings`, { app_reminder: 3, task_reminder: '07:15' });
+  assert.deepEqual((await list()).slice(0, 2), [[day('2098-12-17', '01:45'), 'Beta bill', '₹75.00 · due Sat, 20 Dec', beta], [day('2098-12-20', '01:45'), 'Beta bill', '₹75.00 · due today', beta]]);
+  await ok('PATCH', `${P}/settings`, { app_reminder: 0, task_reminder: null });
+  assert.deepEqual((await list()).map((r) => r[0]), [day('2098-12-20'), day('2099-01-08')]);
+  await ok('PATCH', `${P}/settings`, { app_reminder: null });
+  assert.deepEqual(await list(), []);
+  await ok('PATCH', `${P}/settings`, { app_reminder: 1, task_reminder: '09:00' });
 });
 
 test('the planner hears of changes in the other app, and only shows apps that are turned on', async () => {

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { asking, native, notices } from '../../native.ts';
 import { clock, toClock, toMinutes } from './dates.ts';
 import { settings } from './meta.ts';
+import { others } from './others.ts';
 import type { Settings } from './types.ts';
 
 const emit = defineEmits<{ save: [Partial<Settings>] }>();
@@ -15,6 +16,7 @@ const says = computed(() => (asking.value ? 'macOS is asking you in the top righ
 }[notices.value ?? 'none']));
 const test = () => native!.add({ key: 'test', at: Date.now(), title: 'This is how PA reminds you', text: 'Click it to open your day.', path: '/planner/today' });
 const times = computed(() => [...new Set([...Array.from({ length: 15 }, (_, i) => 300 + i * 30), ...(settings.value.task_reminder ? [toMinutes(settings.value.task_reminder)] : [])])].sort((a, b) => a - b).map((m) => ({ label: `At ${clock(m)}`, value: toClock(m) })));
+const ahead = [{ label: 'Do not remind me', value: 'none' }, { label: 'On the day', value: '0' }, { label: 'The day before', value: '1' }, ...[2, 3, 5].map((n) => ({ label: `${n} days before`, value: String(n) })), { label: 'A week before', value: '7' }];
 </script>
 <template>
   <section class="panel flex flex-col gap-4 p-5">
@@ -28,6 +30,7 @@ const times = computed(() => [...new Set([...Array.from({ length: 15 }, (_, i) =
     </div>
     <div class="grid gap-4 sm:grid-cols-2">
       <Select label="Tasks that have a day but no time" :model-value="settings.task_reminder ?? 'none'" :options="[{ label: 'Do not remind me', value: 'none' }, ...times]" @update:model-value="(v) => emit('save', { task_reminder: v === 'none' ? null : String(v) })" />
+      <Select v-if="others.length" :label="others.map((o) => o.days).join(' and ')" :description="settings.app_reminder ? 'And once more on the day itself, if it is still open' : undefined" :model-value="String(settings.app_reminder ?? 'none')" :options="ahead" @update:model-value="(v) => emit('save', { app_reminder: v === 'none' ? null : Number(v) })" />
     </div>
   </section>
 </template>

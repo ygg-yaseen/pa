@@ -21,8 +21,16 @@ router.beforeEach(async (to) => {
   return true;
 });
 router.afterEach((to) => { if (typeof to.meta.app === 'string') usedApp.value = to.meta.app; });
+let wanted = '';
+/** Opens what a reminder is about. A form that is open would be gone with its app, so that one is finished first. */
+export async function openPage(path: string) {
+  wanted = path;
+  const { app } = router.resolve(path).meta, away = () => app !== router.currentRoute.value.meta.app;
+  while (away() && document.querySelector('[role=dialog] form')) await new Promise((r) => setTimeout(r, 300));
+  if (wanted === path) await router.push(path);
+}
 /** Somebody clicked a notification. */
-window.addEventListener('pa-open', (e) => { void router.push((e as CustomEvent<string>).detail); });
+window.addEventListener('pa-open', (e) => { void openPage((e as CustomEvent<string>).detail); });
 /** After an update, a page that is still open asks for files that are gone. Loading the address afresh gets the new ones. */
 router.onError((_error, to, from) => { if (from.matched.length) location.assign(to.fullPath); });
 

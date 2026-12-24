@@ -1,8 +1,8 @@
 import { toast } from 'frappe-ui';
 import { defineComponent, h, onUnmounted, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import { get } from '../../api.ts';
 import { native, type Notice, notices } from '../../native.ts';
+import { openPage } from '../../router.ts';
 import { onNews } from './live.ts';
 import { base } from './types.ts';
 
@@ -12,7 +12,6 @@ const MINUTE = 60_000, zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 export default defineComponent({
   name: 'Reminding',
   setup() {
-    const router = useRouter();
     let list: Notice[] = [], given = '', shown = Date.now(), next: ReturnType<typeof setTimeout> | undefined, soon: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       const found = await get<(Omit<Notice, 'at'> & { at: string })[]>(`${base}/reminders?zone=${encodeURIComponent(zone)}`).catch(() => null);
@@ -27,7 +26,7 @@ export default defineComponent({
     /** Text goes in as text, whatever somebody called their event. */
     const show = (r: Notice) => toast(h('span', r.title), {
       id: r.key, description: h('span', r.text), icon: h('span', { class: 'lucide-bell' }), duration: 10 * MINUTE,
-      action: r.call ? { label: 'Join', onClick: () => { window.open(r.call, '_blank', 'noreferrer'); } } : { label: 'Open', onClick: () => { void router.push(r.path); } },
+      action: r.call ? { label: 'Join', onClick: () => { window.open(r.call, '_blank', 'noreferrer'); } } : { label: 'Open', onClick: () => { void openPage(r.path); } },
     });
     /** A computer that slept wakes up late, so it looks at least once a minute. */
     function wait() {

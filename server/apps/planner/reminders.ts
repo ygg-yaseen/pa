@@ -3,6 +3,7 @@ import { clockText, rangeText } from '../../../shared/clock.ts';
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
 import { between } from './events.ts';
 import { inWeek, isDue, readHabits, weekOf } from './habits.ts';
+import { daysOf } from './others.ts';
 import { readSettings } from './settings.ts';
 import { tasks } from './tasks.ts';
 import { instant, wall } from './zone.ts';
@@ -25,9 +26,9 @@ const short = (text: string, most: number) => (text.length > most ? `${text.slic
 /** What there is to be reminded of from now on, soonest first, for somebody in `zone`. */
 export async function reminders(db: Pool, zone: string, now = Date.now()): Promise<Reminder[]> {
   const dayAt = (at: number) => Math.floor(wall(at, zone) / DAY), today = dayAt(now);
-  const [{ clock, task_reminder, week_start }, { rows: calendars }, events, open, habits] = await Promise.all([
+  const [{ clock, task_reminder, app_reminder, week_start }, { rows: calendars }, events, open, habits, owed] = await Promise.all([
     readSettings(db), db.query<{ id: number; reminders: number[] }>('select id, reminders from pl_calendar'),
-    between(db, dateOf(today), dateOf(today + AHEAD + LEAD), zone), tasks(db, { open: true }), readHabits(db),
+    between(db, dateOf(today), dateOf(today + AHEAD + LEAD), zone), tasks(db, { open: true }), readHabits(db), daysOf(db, null, dateOf(today + AHEAD + LEAD)),
   ]);
   const usual = new Map(calendars.map((c) => [c.id, c.reminders])), found: (Omit<Reminder, 'at'> & { at: number })[] = [];
   /** A day as somebody says it who is reminded at that moment. Nothing when it is the same day. */
@@ -61,6 +62,15 @@ export async function reminders(db: Pool, zone: string, now = Date.now()): Promi
     for (const [date, list] of Map.groupBy(due.filter((t) => !t.due_time), (t) => t.due!)) {
       const one = list.length === 1;
       found.push({ key: `day ${date}`, at: instant(dayOf(date) * DAY + minutesOf(task_reminder) * MINUTE, zone), title: one ? short(list[0].title, 200) : `${list.length} tasks for today`, text: one ? 'For today' : short(list.map((t) => t.title).join(', '), 200), path: one ? `/planner/tasks?task=${list[0].id}` : '/planner/today' });
+    }
+  }
+  // Payments and the like are named some days ahead, and once more on the day itself.
+  if (app_reminder !== null) {
+    for (const { app, key, day: date, title, value, path } of owed) {
+      for (const before of new Set([app_reminder, 0])) {
+        const due = dayOf(date), at = instant((due - before) * DAY + minutesOf(task_reminder ?? '09:00') * MINUTE, zone);
+        found.push({ key: `${app} ${key} ${before}`, at, title: short(title, 200), text: say(value, `due ${before === 0 ? 'today' : before === 1 ? 'tomorrow' : names.format(due * DAY)}`), path });
+      }
     }
   }
   for (let d = today; d < today + HABIT_DAYS; d++) {
