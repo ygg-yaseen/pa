@@ -34,6 +34,17 @@ test('tasks: add, change, finish, delete and undo', async () => {
   assert.deepEqual((await ok('GET', `${P}/search?q=milk`)).tasks.length, 1);
 });
 
+test('several tasks move at once, and back again', async () => {
+  await clear();
+  const [a, b, c] = [await add('A', { due: '2026-12-01', due_time: '09:00' }), await add('B', { due: '2026-12-02' }), await add('C', { due: '2026-12-03' })];
+  await finish(c.id);
+  const moved = await ok('POST', `${P}/tasks/move`, { ids: [a.id, b.id, c.id], due: today });
+  assert.deepEqual(short(await open()), ['A 2026-12-25 09:00', 'B 2026-12-25']);
+  assert.deepEqual(short(await ok('GET', `${P}/tasks/finished`)), ['C 2026-12-03 ✓']);
+  await ok('POST', `${P}/undo`, moved);
+  assert.deepEqual(short(await open()), ['A 2026-12-01 09:00', 'B 2026-12-02']);
+});
+
 test('steps belong to their task', async () => {
   await clear();
   const trip = await add('Plan the trip', { steps: [{ title: 'Book the train' }, { title: 'Pack' }] });
@@ -43,13 +54,14 @@ test('steps belong to their task', async () => {
   assert.deepEqual(short(await open()), ['Plan the trip', '  Book the train ✓', '  Pack']);
   await finish(trip.id);
   assert.deepEqual(await open(), []);
+  assert.deepEqual(short(await ok('GET', `${P}/tasks/finished?limit=1`)), ['Plan the trip ✓', '  Book the train ✓', '  Pack ✓']);
   await finish(trip.id, false); // the step that was finished before stays finished
   assert.deepEqual(short(await open()), ['Plan the trip', '  Book the train ✓', '  Pack']);
   assert.equal((await call('POST', `${P}/tasks`, { title: 'x', parent_id: train.id })).status, 400);
   // the editor sends the steps as they should be
   const changed = await ok('PATCH', `${P}/tasks/${trip.id}`, { title: 'Plan the big trip', steps: [{ title: 'Ask for leave' }, { id: train.id, title: 'Book the night train', done: false }] });
   assert.deepEqual(short(await open()), ['Plan the big trip', '  Ask for leave', '  Book the night train']);
-  assert.equal((await ok('GET', `${P}/search?q=night%20trip`)).tasks.length, 1);
+  assert.deepEqual(short((await ok('GET', `${P}/search?q=night%20trip`)).tasks), ['Plan the big trip', '  Ask for leave', '  Book the night train']);
   await ok('POST', `${P}/undo`, changed);
   assert.deepEqual(short(await open()), ['Plan the trip', '  Book the train ✓', '  Pack']);
   await ok('DELETE', `${P}/tasks/${trip.id}`);

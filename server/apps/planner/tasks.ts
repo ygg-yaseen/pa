@@ -14,29 +14,30 @@ const COLUMNS = `t.id, t.list_id, t.parent_id, t.title, t.notes, t.due, to_char(
 
 /* ---------- reading ---------- */
 
-/** open: everything still to do. from, to: whatever is due then. since: what was finished from then on. Steps come right after their task. */
+/** Tasks as `which` chooses and orders them, each followed by its steps. */
+const read = async (db: Pool, which: string, params: unknown[]): Promise<Task[]> => (await db.query(
+  `with top as (select id, row_number() over () n from (select id from pl_task t where deleted_at is null and parent_id is null and ${which}) chosen)
+   select ${COLUMNS} from pl_task t join top on top.id = coalesce(t.parent_id, t.id) where t.deleted_at is null
+   order by top.n, t.parent_id is not null, t.position, t.id`, params)).rows;
+
+/** open: everything still to do. from, to: whatever is due then. since: what was finished from then on. */
 export async function tasks(db: Pool, q: { open?: boolean; from?: string; to?: string; since?: string }): Promise<Task[]> {
   const params: unknown[] = [], wants: string[] = [], bind = (v: unknown) => `$${params.push(v)}`;
-  if (q.open) wants.push('top.done_at is null');
-  if (q.from && q.to) wants.push(`top.due between ${bind(q.from)} and ${bind(q.to)}`);
-  if (q.since) wants.push(`top.done_at >= ${bind(q.since)}`);
-  return (await db.query(
-    `select ${COLUMNS} from pl_task t join pl_task top on top.id = coalesce(t.parent_id, t.id)
-     where t.deleted_at is null and top.deleted_at is null and (${wants.join(' or ') || 'false'})
-     order by top.position, top.id, t.parent_id is not null, t.position, t.id`, params)).rows;
+  if (q.open) wants.push('done_at is null');
+  if (q.from && q.to) wants.push(`due between ${bind(q.from)} and ${bind(q.to)}`);
+  if (q.since) wants.push(`done_at >= ${bind(q.since)}`);
+  return read(db, `(${wants.join(' or ') || 'false'}) order by position, id`, params);
 }
 /** Finished tasks, latest first. */
-export const finished = async (db: Pool, list: number | null, skip: number, limit = 50): Promise<Task[]> =>
-  (await db.query(`select ${COLUMNS} from pl_task t where deleted_at is null and parent_id is null and done_at is not null and ($1::int is null or list_id=$1) order by done_at desc, id desc offset $2 limit $3`, [list, skip, limit])).rows;
+export const finished = (db: Pool, list: number | null, limit: number) =>
+  read(db, 'done_at is not null and ($1::int is null or list_id=$1) order by done_at desc, id desc limit $2', [list, limit]);
 export const lists = async (db: Pool) =>
   (await db.query(`select l.id, l.name, l.color, count(t.id)::int open from pl_list l left join pl_task t on t.list_id=l.id and t.deleted_at is null and t.done_at is null and t.parent_id is null group by l.id order by l.id`)).rows;
 /** Tasks with these words, also in their steps: what is still to do first. */
-export async function searchTasks(db: Pool, words: string, limit = 30): Promise<Task[]> {
+export function searchTasks(db: Pool, words: string, limit = 30): Promise<Task[]> {
   const like = words.split(/\s+/).map((w) => `%${w.replace(/[\\%_]/g, '\\$&')}%`);
-  return (await db.query(
-    `select ${COLUMNS} from pl_task t where deleted_at is null and parent_id is null
-       and concat_ws(' ', title, notes, (select string_agg(s.title, ' ') from pl_task s where s.parent_id=t.id and s.deleted_at is null)) ilike all($1)
-     order by done_at is not null, done_at desc, due nulls last, id limit $2`, [like, limit])).rows;
+  return read(db, `concat_ws(' ', title, notes, (select string_agg(s.title, ' ') from pl_task s where s.parent_id=t.id and s.deleted_at is null)) ilike all($1)
+    order by done_at is not null, done_at desc, due nulls last, id limit $2`, [like, limit]);
 }
 
 /* ---------- writing ---------- */
@@ -74,7 +75,7 @@ async function setSteps(c: PoolClient, id: number, list: number, wanted: StepInp
   return made;
 }
 
-export const createTask = (db: Pool, input: TaskInput & { steps?: StepInput[] }) => undoable(db, 'task', null, async (c) => {
+export const createTask = (db: Pool, input: TaskInput & { steps?: StepInput[] }) => undoable(db, 'task', [], async (c) => {
   const { steps = [], ...rest } = input;
   if (rest.parent_id !== null) {
     const parent = await one(c, rest.parent_id);
@@ -88,7 +89,7 @@ export const createTask = (db: Pool, input: TaskInput & { steps?: StepInput[] })
   return [id];
 });
 
-export const changeTask = (db: Pool, id: number, { steps, ...input }: Partial<TaskInput> & { steps?: StepInput[] }) => undoable(db, 'task', id, async (c) => {
+export const changeTask = (db: Pool, id: number, { steps, ...input }: Partial<TaskInput> & { steps?: StepInput[] }) => undoable(db, 'task', [id], async (c) => {
   const was = await one(c, id), list = input.list_id ?? was.list_id;
   if (list !== was.list_id) {
     await mustHave(c, list);
@@ -99,10 +100,17 @@ export const changeTask = (db: Pool, id: number, { steps, ...input }: Partial<Ta
   return steps ? setSteps(c, id, list, steps) : [];
 });
 
+/** Several tasks to one day. Those that are gone or done by now are left out. */
+export const moveTasks = (db: Pool, ids: number[], due: string) => undoable(db, 'task', ids, async (c) => {
+  const { rows } = await c.query('select id from pl_task where id = any($1) and deleted_at is null and done_at is null', [ids]);
+  for (const r of rows) await save(c, r.id, { due });
+  return [];
+});
+
 /** Ticking off a task finishes its steps too, and adds the next one if it repeats. `next` is the day of that one. */
 export async function finishTask(db: Pool, id: number, done: boolean, today: string) {
   let next: { due: string; rule: string } | null = null;
-  const change = await undoable(db, 'task', id, async (c) => {
+  const change = await undoable(db, 'task', [id], async (c) => {
     const t = await one(c, id);
     if (done === Boolean(t.done_at)) return [];
     const own = await stepsOf(c, id);
@@ -125,7 +133,7 @@ export async function finishTask(db: Pool, id: number, done: boolean, today: str
 }
 
 /** Puts a task in a list, before another one or at the end. */
-export const placeTask = (db: Pool, id: number, list: number, before: number | null) => undoable(db, 'task', id, async (c) => {
+export const placeTask = (db: Pool, id: number, list: number, before: number | null) => undoable(db, 'task', [id], async (c) => {
   await mustHave(c, list);
   const t = await one(c, id);
   const { rows } = await c.query(`select id, position from pl_task where list_id=$1 and deleted_at is null and parent_id is not distinct from $2 and id<>$3 and done_at is null order by position, id`, [list, t.parent_id, id]);
@@ -142,7 +150,7 @@ export const placeTask = (db: Pool, id: number, list: number, before: number | n
   return [];
 });
 
-export const removeTask = (db: Pool, id: number) => undoable(db, 'task', id, async (c) => {
+export const removeTask = (db: Pool, id: number) => undoable(db, 'task', [id], async (c) => {
   await one(c, id);
   await c.query(`update pl_task set deleted_at=now(), version=version+1, changed_at=now() where (id=$1 or parent_id=$1) and deleted_at is null`, [id]);
   return [];

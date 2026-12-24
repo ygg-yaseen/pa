@@ -201,6 +201,6 @@ async function remove(c: PoolClient, id: number, origin: string | null, scope: S
   return [await insert(c, { calendar_id: master.calendar_id, series_id: id, origin, cancelled: true, ...contentOf(master), ...timing(once(seen)) })];
 }
 
-export const createEvent = (db: Pool, input: Input) => undoable(db, 'event', null, async (c) => [await create(c, input)]);
-export const changeEvent = (db: Pool, id: number, origin: string | null, scope: Scope, input: Partial<Input>) => undoable(db, 'event', id, (c) => change(c, id, origin, scope, input));
-export const removeEvent = (db: Pool, id: number, origin: string | null, scope: Scope) => undoable(db, 'event', id, (c) => remove(c, id, origin, scope));
+export const createEvent = (db: Pool, input: Input) => undoable(db, 'event', [], async (c) => [await create(c, input)]);
+export const changeEvent = (db: Pool, id: number, origin: string | null, scope: Scope, input: Partial<Input>) => undoable(db, 'event', [id], (c) => change(c, id, origin, scope, input));
+export const removeEvent = (db: Pool, id: number, origin: string | null, scope: Scope) => undoable(db, 'event', [id], (c) => remove(c, id, origin, scope));

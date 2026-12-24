@@ -4,7 +4,7 @@ import { dateOf, DAY } from '../../../shared/days.ts';
 import { parseRule } from '../../../shared/repeat.ts';
 import { HttpError } from '../../http.ts';
 import { tell } from './live.ts';
-import { changeTask, createTask, finished, finishTask, placeTask, removeTask, tasks } from './tasks.ts';
+import { changeTask, createTask, finished, finishTask, moveTasks, placeTask, removeTask, tasks } from './tasks.ts';
 import { sweep } from './undo.ts';
 
 export const taskRouter = Router();
@@ -36,8 +36,8 @@ taskRouter.get('/tasks', async (req, res) => {
   res.json(await tasks(req.db, q));
 });
 taskRouter.get('/tasks/finished', async (req, res) => {
-  const q = z.object({ list: z.coerce.number().int().optional(), skip: z.coerce.number().int().min(0).default(0) }).parse(req.query);
-  res.json(await finished(req.db, q.list ?? null, q.skip));
+  const q = z.object({ list: z.coerce.number().int().optional(), limit: z.coerce.number().int().min(1).max(2000).default(50) }).parse(req.query);
+  res.json(await finished(req.db, q.list ?? null, q.limit));
 });
 taskRouter.post('/tasks', async (req, res) => {
   const { steps: own, ...b } = taskBody.partial().required({ title: true }).extend({ steps }).parse(req.body);
@@ -45,6 +45,12 @@ taskRouter.post('/tasks', async (req, res) => {
   const done = await createTask(req.db, { parent_id: null, notes: null, due: null, due_time: null, minutes: null, priority: 0, rule: null, reminders: null, ...b, list_id, steps: own });
   tell(req.db, { meta: true, events: true });
   res.status(201).json(done);
+});
+taskRouter.post('/tasks/move', async (req, res) => {
+  const b = z.object({ ids: z.array(id).min(1).max(1000), due: date }).parse(req.body);
+  const done = await moveTasks(req.db, b.ids, b.due);
+  tell(req.db, { events: true });
+  res.json(done);
 });
 taskRouter.patch('/tasks/:id', async (req, res) => {
   const done = await changeTask(req.db, ref(req), taskBody.omit({ parent_id: true }).partial().extend({ steps }).parse(req.body));
