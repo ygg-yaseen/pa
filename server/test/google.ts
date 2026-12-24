@@ -117,7 +117,7 @@ export function patch(calendarId: string, id: string, body: Record<string, unkno
   const kept = keep(cal, next, quiet);
   const same = (e: GEvent) => JSON.stringify([ms(e.start!), ms(e.end!), e.start!.timeZone, Boolean(e.start!.date), e.recurrence ?? []]);
   if (!old.recurringEventId && same(old) !== same(kept)) for (const x of [...cal.events.values()]) if (x.recurringEventId === id) {
-    if (google.onMove === 'drop' || !kept.recurrence || !planned(kept, ms(x.originalStartTime!))) cal.events.delete(x.id);
+    if (google.onMove === 'drop' || !kept.recurrence || Boolean(x.originalStartTime!.date) !== Boolean(kept.start!.date) || !planned(kept, ms(x.originalStartTime!))) cal.events.delete(x.id);
   }
   return kept;
 }

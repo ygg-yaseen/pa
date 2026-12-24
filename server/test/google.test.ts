@@ -194,6 +194,40 @@ test('a lost answer, a slow Google and a lost connection leave nothing twice and
   await agree();
 });
 
+test('a series that is deleted here and brought back has not missed what Google changed meanwhile', async () => {
+  const run = gTimed('Run', '2026-12-08T07:00:00+05:30', '2026-12-08T08:00:00+05:30', { recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=TU'] });
+  await sync();
+  const [e] = await named('Run'), whole = `${P}/events/${e.event}?${new URLSearchParams({ scope: 'all', origin: e.origin })}`, { undo } = await ok('DELETE', whole);
+  patch(ME, `${run.id}_20261215T013000Z`, { summary: 'Run (short)' });
+  await sync();
+  assert.deepEqual(await named('Run (short)'), []);
+  await ok('POST', `${P}/undo`, { undo });
+  await settle();
+  assert.equal((await named('Run (short)')).length, 1);
+  await agree();
+
+  // Deleted for good: nothing of it comes back.
+  await ok('DELETE', whole);
+  patch(ME, `${run.id}_20261222T013000Z`, { summary: 'Run (long)' });
+  await settle();
+  assert.deepEqual([...await named('Run'), ...await named('Run (long)')], []);
+  await agree();
+});
+
+test('a day is not mistaken for a time at midnight', async () => {
+  const yoga = insert(ME, { summary: 'Yoga', start: { dateTime: '2026-12-07T00:00:00Z', timeZone: zone }, end: { dateTime: '2026-12-07T01:00:00Z', timeZone: zone }, recurrence: ['RRULE:FREQ=WEEKLY;BYDAY=MO'] });
+  await sync();
+  const [, second] = await named('Yoga');
+  await ok('DELETE', `${P}/events/${second.event}?${new URLSearchParams({ scope: 'one', origin: second.origin })}`);
+  patch(ME, yoga.id, { start: { date: '2026-12-07', dateTime: null, timeZone: null }, end: { date: '2026-12-08', dateTime: null, timeZone: null } } as any);
+  const s = await settle();
+  assert.deepEqual([s.waiting, s.refused], [0, []]);
+  await agree();
+  assert.equal((await call('DELETE', `${P}/events/${second.event}?${new URLSearchParams({ scope: 'one', origin: second.origin })}`)).status, 404, 'the time it had is no longer part of the series');
+  remove(ME, yoga.id);
+  await settle();
+});
+
 test('when Google forgets how far PA was, everything is compared', async () => {
   const g = gTimed('Kept', '2027-01-11T10:00:00+05:30', '2027-01-11T11:00:00+05:30'), gone = gTimed('Gone', '2027-01-11T12:00:00+05:30', '2027-01-11T13:00:00+05:30');
   await sync();

@@ -39,11 +39,11 @@ export async function stopSync(db: Pool) {
   e.deaf(); e.stop.abort(); e.wake();
   await e.ended;
 }
-/** Looks at everything now, and ends when that is done. */
-export function syncNow(db: Pool): Promise<void> {
+/** Looks for news now, and ends when that is done. `everything`: also in calendars that rarely change, and for new calendars. */
+export function syncNow(db: Pool, everything = true): Promise<void> {
   const e = engines.get(db);
   if (!e) return Promise.resolve();
-  return new Promise((done) => { e.callers.push(done); e.pullAt = 0; e.everything = true; e.wake(); });
+  return new Promise((done) => { e.callers.push(done); e.pullAt = 0; e.everything ||= everything; e.wake(); });
 }
 
 async function run(db: Pool, e: Engine) {

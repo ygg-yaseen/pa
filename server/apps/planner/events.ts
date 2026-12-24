@@ -127,7 +127,7 @@ async function open(c: PoolClient, id: number, origin: string | null) {
   const s = seriesOf(master);
   if (!repeats(s)) return { master, s, at: s.start, seen: s as When, kid: undefined, kids: [] as Row[] };
   const at = origin === null ? NaN : startOf(origin), kids = await changedOf(c, [id]), kid = kids.find((k) => k.origin === origin);
-  if (kid?.cancelled || !occurrences(s, at, at + 1).includes(at)) throw new HttpError(404, 'This event has changed in the meantime. Please open it again.');
+  if (origin === null || kid?.cancelled || keyOf(s.allDay, at) !== origin || !occurrences(s, at, at + 1).includes(at)) throw new HttpError(404, 'This event has changed in the meantime. Please open it again.');
   const seen: When = kid ? seriesOf(kid) : { ...s, start: at, end: at + s.end - s.start };
   return { master, s, at, seen, kid, kids };
 }

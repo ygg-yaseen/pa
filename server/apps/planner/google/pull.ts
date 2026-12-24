@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { transaction } from '../../../db.ts';
 import { insert, type Row, seriesOf, timing } from '../events.ts';
-import { occurrences, repeats, type Series, startOf } from '../series.ts';
+import { keyOf, occurrences, repeats, type Series, startOf } from '../series.ts';
 import { isZone } from '../zone.ts';
 import { calendarFrom, columnsOf, type GCalendar, type GEvent, fromGoogle, infoOf, merge, occurrenceOf, originOf, plannedAt, same, type Shared, sharedOf } from './convert.ts';
 import { type Google, GoogleError } from './client.ts';
@@ -105,8 +105,8 @@ export async function pull(db: Pool, google: Google, cal: Linked): Promise<boole
   return transaction(db, async (c) => {
     // Somebody may have switched this calendar off in the meantime.
     if (!(await c.query('select 1 from pl_calendar where id=$1 and google_id=$2 for update', [cal.id, cal.google_id])).rowCount) return false;
-    const changed = await take(c, cal, items.filter(wanted), whole, series);
-    await c.query('update pl_calendar set sync_token=$2, synced_at=now() where id=$1', [cal.id, token]);
+    const { changed, held } = await take(c, cal, items.filter(wanted), whole, series);
+    await c.query('update pl_calendar set sync_token=$2, synced_at=now() where id=$1', [cal.id, held ? cal.sync_token : token]);
     return changed;
   });
 }
@@ -115,22 +115,26 @@ const dirty = (r: Row) => r.version !== r.sent;
 /** What PA sent without hearing back, by Google's id. When Google turns out to have it, nobody else has changed anything. */
 export const unheard = new Map<string, Shared>();
 /** Whether a series comes by at this time. */
-export const on = (s: Series, origin: string) => repeats(s) && occurrences(s, startOf(origin), startOf(origin) + 1).includes(startOf(origin));
+export const on = (s: Series, origin: string) => repeats(s) && keyOf(s.allDay, startOf(origin)) === origin && occurrences(s, startOf(origin), startOf(origin) + 1).includes(startOf(origin));
 /** For a record that Google has no part in any more */
 export const NOTHING = { google_id: null, google_home: null, google_etag: null, google_base: null };
 const nothing = Object.keys(NOTHING).map((k) => `${k}=null`).join(', ');
 /** Gone in Google, so gone here. */
 export const bury = (c: Pool | PoolClient, r: Row) => c.query(`update pl_event set ${nothing}, deleted_at=coalesce(deleted_at, now()), version=version+1, sent=version+1, google_error=null, changed_at=now() where id=$1`, [r.id]);
 
-/** Takes events over as they are in Google now. `whole`: these are all there are. `series`: these are all the changed occurrences of some series. */
-export async function take(c: PoolClient, cal: Linked, items: GEvent[], whole = false, series = new Map<string, Set<string>>()): Promise<boolean> {
+/**
+ * Takes events over as they are in Google now. `whole`: these are all there are. `series`: these are all the changed occurrences of some series.
+ * `held`: something has to wait, because its series was deleted here and that can still be undone. Google has to tell it again.
+ */
+export async function take(c: PoolClient, cal: Linked, items: GEvent[], whole = false, series = new Map<string, Set<string>>()): Promise<{ changed: boolean; held: boolean }> {
   const ids = [...new Set(items.flatMap((g) => [g.id, ...(g.recurringEventId ? [g.recurringEventId] : [])]))];
   const { rows } = await c.query<Row>(
     `select * from pl_event where google_home=$1 and ($2 or google_id = any($3) or series_id in (select id from pl_event where google_home=$1 and google_id = any($3))) for update`, [cal.google_id, whole, ids]);
   // Occurrences changed here that Google has not heard of yet
   const loose = (await c.query<Row>('select * from pl_event where series_id = any($1) and google_id is null and deleted_at is null for update', [rows.filter((r) => r.series_id === null).map((r) => r.id)])).rows;
   const byId = new Map(rows.map((r) => [r.google_id!, r])), byOrigin = new Map([...rows.filter((r) => r.series_id !== null && r.deleted_at === null), ...loose].map((r) => [`${r.series_id} ${r.origin}`, r]));
-  let changed = false;
+  const gone = new Set(items.filter((g) => g.status === 'cancelled' && !g.recurringEventId).map((g) => g.id));
+  let changed = false, held = false;
 
   const write = async (g: GEvent, row: Row | undefined, there: Shared, more: Record<string, unknown> = {}, base = there, origin?: string) => {
     const { content, series: s } = columnsOf(there, row?.time_zone ?? cal.zone);
@@ -159,11 +163,13 @@ export async function take(c: PoolClient, cal: Linked, items: GEvent[], whole = 
   }
   for (const g of items.filter((x) => x.recurringEventId)) {
     const master = byId.get(g.recurringEventId!), row = byId.get(g.id);
+    if (gone.has(g.recurringEventId!)) continue;
     if (!master || master.series_id !== null) { // somebody shared a single occurrence of theirs
       if (g.status === 'cancelled') { if (row && row.deleted_at === null) { await bury(c, row); changed = true; } } else if (row?.google_etag !== g.etag) await write(g, row, fromGoogle(g, cal.zone));
       continue;
     }
-    if (master.deleted_at !== null || !g.originalStartTime) continue;
+    if (master.deleted_at !== null) { held ||= dirty(master); continue; }
+    if (!g.originalStartTime) continue;
     const origin = originOf(g.originalStartTime), planned = plannedAt(master.google_base ?? sharedOf(master), origin), known = row ?? byOrigin.get(`${master.id} ${origin}`);
     if (known && known.google_etag === g.etag && g.etag) continue;
     const there = occurrenceOf(g, cal.zone, planned);
@@ -189,7 +195,7 @@ export async function take(c: PoolClient, cal: Linked, items: GEvent[], whole = 
     if (r.series_id === null) await buryKids(c, r.id);
     changed = true;
   }
-  return changed;
+  return { changed, held };
 }
 const buryKids = (c: PoolClient, series: number) => c.query(`update pl_event set ${nothing}, deleted_at=coalesce(deleted_at, now()), version=version+1, sent=version+1, changed_at=now() where series_id=$1`, [series]);
 export async function set(c: Pool | PoolClient, id: number, values: Record<string, unknown>) {

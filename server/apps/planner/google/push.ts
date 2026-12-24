@@ -103,10 +103,12 @@ async function pushFamily(db: Pool, google: Google, id: number): Promise<number 
     // PA chooses the id and keeps it first. If the answer gets lost, a second try finds the event instead of adding another.
     const own = m.google_id ?? randomBytes(16).toString('hex');
     if (!m.google_id) { await set(db, m.id, { google_id: own, google_home: cal.google_id }); Object.assign(m, { google_id: own, google_home: cal.google_id }); }
-    try { await noted(db, m, await google.send<GEvent>('POST', pathOf(cal.google_id), { query: QUIET, body: { id: own, ...toGoogle(here, allFields, { change: false }) } }), zone); } catch (e) {
+    unheard.set(own, here);
+    try { await noted(db, m, await google.send<GEvent>('POST', pathOf(cal.google_id), { query: QUIET, body: { id: own, ...toGoogle(here, allFields, { change: false }) } }), zone); unheard.delete(own); } catch (e) {
       if (!(e instanceof GoogleError) || e.problem !== 'exists') throw e;
       const g = await google.get<GEvent>(pathOf(cal.google_id, own));
       await set(db, m.id, { google_etag: g.etag ?? null, google_base: fromGoogle(g, zone), google_info: infoOf(g) });
+      unheard.delete(own);
       throw new GoogleError('stale', 'This is in Google already');
     }
   } else if (isDirty(m)) {

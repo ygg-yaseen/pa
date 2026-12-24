@@ -39,7 +39,8 @@ googleRouter.post('/google/sign-in', async (req, res) => {
 });
 
 googleRouter.post('/google/sync', async (req, res) => {
-  await syncNow(req.db);
+  const { quick } = z.object({ quick: z.boolean().default(false) }).strict().parse(req.body ?? {});
+  await syncNow(req.db, !quick);
   res.json(await statusOf(req.db));
 });
 
