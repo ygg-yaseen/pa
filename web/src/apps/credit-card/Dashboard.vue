@@ -68,7 +68,7 @@ const v = computed(() => {
     monthAxis: {
       type: 'category' as const, format: monthShort,
       // The year only where it changes, so every month keeps its label.
-      echartOptions: { axisLabel: { formatter: (p: string) => (p === months[0] || p.endsWith('-01') ? monthShort(p) : monthShort(p).split(' ')[0]) } },
+      echartOptions: { axisLabel: { ...roomy, formatter: (p: string) => (p === months[0] || p.endsWith('-01') ? monthShort(p) : monthShort(p).split(' ')[0]) } },
     },
     months: months.flatMap((p) => rows.filter((r) => r.period === p)),
     colors: Object.fromEntries(rows.map((r) => [r.card, { color: colorOf(r.color), format: money0 }])),
@@ -80,6 +80,8 @@ const v = computed(() => {
     heat: order.flatMap((category) => months.map((period) => ({ period, category, net: net.get(period + category) ?? null }))),
   };
 });
+/** Room below the month names, or the tail of the “g” in Aug is cut off. */
+const roomy = { lineHeight: 16 };
 /** Short figures beside the bars, exact ones in the tooltip. */
 const ranked = { net: { label: 'Billed', format: money0, echartOptions: { label: { formatter: (p: { value: [number, string] }) => short(p.value[0]) } } } };
 /** Long names are cut on the axis only; the tooltip keeps them whole. */
@@ -149,7 +151,7 @@ const rankAxis = computed(() => {
     <ChartCard class="!overflow-x-auto">
       <div class="min-w-[44rem]" :style="{ height: `${v.heatRows * 28 + 90}px` }">
         <HeatmapChart title="Category by month" subtitle="Select a cell to see its transactions" :data="v.heat" x="period" y="category" value="net" :max="v.heatMax" :min="0" show-data-labels :format="short"
-          :x-axis="{ format: monthShort }" @select="(e) => show({ category: e.row.category, from: e.row.period, to: e.row.period })" />
+          :x-axis="{ format: monthShort }" :echart-options="{ xAxis: { axisLabel: roomy } }" @select="(e) => show({ category: e.row.category, from: e.row.period, to: e.row.period })" />
       </div>
     </ChartCard>
 
