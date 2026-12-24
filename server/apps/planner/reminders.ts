@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import { clockText, rangeText } from '../../../shared/clock.ts';
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
 import { between } from './events.ts';
+import { inWeek, isDue, readHabits, weekOf } from './habits.ts';
 import { readSettings } from './settings.ts';
 import { tasks } from './tasks.ts';
 import { instant, wall } from './zone.ts';
@@ -10,6 +11,8 @@ import { instant, wall } from './zone.ts';
 const AHEAD = 30, MOST = 60;
 /** The earliest a reminder can come before something, in days */
 const LEAD = 28;
+/** Habits come every day, so only the next days are taken: the rest of the list is for everything else. */
+const HABIT_DAYS = 7;
 const MINUTE = 60_000;
 
 /** `at`: when to say it. `path`: the page of PA that shows it. `call`: where to join it. */
@@ -22,9 +25,9 @@ const short = (text: string, most: number) => (text.length > most ? `${text.slic
 /** What there is to be reminded of from now on, soonest first, for somebody in `zone`. */
 export async function reminders(db: Pool, zone: string, now = Date.now()): Promise<Reminder[]> {
   const dayAt = (at: number) => Math.floor(wall(at, zone) / DAY), today = dayAt(now);
-  const [{ clock, task_reminder }, { rows: calendars }, events, open] = await Promise.all([
+  const [{ clock, task_reminder, week_start }, { rows: calendars }, events, open, habits] = await Promise.all([
     readSettings(db), db.query<{ id: number; reminders: number[] }>('select id, reminders from pl_calendar'),
-    between(db, dateOf(today), dateOf(today + AHEAD + LEAD), zone), tasks(db, { open: true }),
+    between(db, dateOf(today), dateOf(today + AHEAD + LEAD), zone), tasks(db, { open: true }), readHabits(db),
   ]);
   const usual = new Map(calendars.map((c) => [c.id, c.reminders])), found: (Omit<Reminder, 'at'> & { at: number })[] = [];
   /** A day as somebody says it who is reminded at that moment. Nothing when it is the same day. */
@@ -58,6 +61,13 @@ export async function reminders(db: Pool, zone: string, now = Date.now()): Promi
     for (const [date, list] of Map.groupBy(due.filter((t) => !t.due_time), (t) => t.due!)) {
       const one = list.length === 1;
       found.push({ key: `day ${date}`, at: instant(dayOf(date) * DAY + minutesOf(task_reminder) * MINUTE, zone), title: one ? short(list[0].title, 200) : `${list.length} tasks for today`, text: one ? 'For today' : short(list.map((t) => t.title).join(', '), 200), path: one ? `/planner/tasks?task=${list[0].id}` : '/planner/today' });
+    }
+  }
+  for (let d = today; d < today + HABIT_DAYS; d++) {
+    const left = habits.filter(({ habit: h, ticks }) => h.remind_at && isDue(h, d) && !ticks.has(d) && (h.times === null || inWeek(ticks, weekOf(d, week_start)) < h.times)).map((x) => x.habit);
+    for (const [time, list] of Map.groupBy(left, (h) => h.remind_at!)) {
+      const one = list.length === 1;
+      found.push({ key: `habits ${dateOf(d)} ${time}`, at: instant(d * DAY + minutesOf(time) * MINUTE, zone), title: one ? list[0].name : `${list.length} habits for today`, text: one ? 'Habit for today' : short(list.map((h) => h.name).join(', '), 200), path: '/planner/today' });
     }
   }
   return found.filter((r) => r.at > now && r.at < now + AHEAD * DAY).sort((a, b) => a.at - b.at).slice(0, MOST).map((r) => ({ ...r, at: new Date(r.at).toISOString() }));

@@ -40,7 +40,7 @@ export default defineComponent({
     }
 
     const later = () => { clearTimeout(soon); soon = setTimeout(load, 700); };
-    const stop = onNews((news) => { if (news.meta || news.events) later(); });
+    const stop = onNews((news) => { if (news.meta || news.events || news.habits) later(); });
     const hourly = setInterval(load, 60 * MINUTE);
     watch(notices, () => { clearTimeout(next); given = ''; later(); });
     void load();

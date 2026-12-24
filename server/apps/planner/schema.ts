@@ -95,4 +95,16 @@ export const migrations: Migration[] = [
      add sent int; -- the version Google has. Another one still has to go there.
    create unique index pl_event_google on pl_event (google_home, google_id);
    create index on pl_event (id) where version is distinct from sent;`,
+
+  // 4: habits
+  `create table pl_habit (
+     id int generated always as identity primary key,
+     name text not null check (name <> ''),
+     color text not null check (color ~ '^#[0-9a-f]{6}$'),
+     days int[] check (days <> '{}'), -- on these weekdays (0 is Sunday) ...
+     times smallint check (times between 1 and 7), -- ... or so often a week, on any days
+     remind_at time,
+     created_at timestamptz not null default now(),
+     check ((days is null) <> (times is null)));
+   create table pl_habit_day (habit_id int references pl_habit on delete cascade, day date, primary key (habit_id, day));`,
 ];

@@ -52,3 +52,27 @@
 .pl-row-leave-active { transition-delay: 0.3s; }
 .pl-row-enter-from, .pl-row-leave-to { opacity: 0; grid-template-rows: 0fr; }
 @media (prefers-reduced-motion: reduce) { .pl-row-enter-active, .pl-row-leave-active { transition: none; } }
+
+/* Habits: a ring for every day, filled when it is done. Days on which nothing is due only have a dot. */
+.pl-habit { @apply grid size-7 shrink-0 place-items-center justify-self-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hex) 55%, var(--surface-base)); }
+.pl-habit > span { @apply size-4 text-white opacity-0; }
+.pl-habit.rest:not(.done) { box-shadow: none; background: radial-gradient(circle, var(--outline-gray-3) 2.5px, transparent 3px); }
+@media (hover: hover) { .pl-habit:not(:disabled, .done):hover { background: color-mix(in srgb, var(--hex) 22%, var(--surface-base)); } }
+.pl-habit:disabled { opacity: 0.35; }
+.pl-habit.done { background: var(--hex); box-shadow: none; }
+.pl-habit.done > span { opacity: 1; }
+.pl-habits > * { @apply grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-4; }
+.pl-habits .days { @apply col-span-2 grid grid-cols-7; }
+.pl-habits article { @apply gap-y-2 py-3; }
+.pl-habits article .days { @apply row-start-2; }
+.pl-habits .streak { @apply flex flex-col items-end; }
+@screen md {
+  .pl-habits > * { @apply grid-cols-[minmax(0,1fr)_21rem_7.5rem]; }
+  .pl-habits .days, .pl-habits article .days { @apply col-span-1 col-start-2 row-start-1; }
+  .pl-habits .streak { @apply items-start ps-4; }
+}
+.pl-chip { @apply inline-flex h-8 max-w-full items-center gap-2 rounded-full border border-outline-gray-2 pe-3 ps-2 text-base text-ink-gray-8 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-4; }
+.pl-chip .pl-habit { @apply size-[18px]; }
+.pl-chip .pl-habit > span { @apply size-3; }
+@media (hover: hover) { .pl-chip:hover { background: color-mix(in srgb, var(--hex) 8%, var(--surface-base)); } }
+.pl-chip.done { background: color-mix(in srgb, var(--hex) 14%, var(--surface-base)); border-color: transparent; }

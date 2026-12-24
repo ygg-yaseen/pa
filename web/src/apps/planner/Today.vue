@@ -9,6 +9,7 @@ import { isMobile, isNarrow, slim } from '../../session.ts';
 import AgendaRow from './AgendaRow.vue';
 import { dateOf, dayOf, momentOn, nearText, say, todayDay, ymd } from './dates.ts';
 import { useEntries } from './entries.ts';
+import HabitStrip from './HabitStrip.vue';
 import { byPlace } from './layout.ts';
 import MiniMonth from './MiniMonth.vue';
 import ReminderHint from './ReminderHint.vue';
@@ -69,12 +70,13 @@ key('ArrowLeft', 'The day before', () => go(day.value - 1)); key('ArrowRight', '
           <template v-if="isMobile"><Button variant="ghost" icon="lucide-chevron-left" label="The day before" @click="go(day - 1)" /><Button v-if="!isToday" variant="ghost" icon="lucide-calendar-check" label="Today" @click="go(todayDay())" /><Button variant="ghost" icon="lucide-chevron-right" label="The next day" @click="go(day + 1)" /></template>
         </header>
         <ReminderHint v-if="isToday" />
-        <TaskAdd ref="add" :start="{ due: dateOf(day) }" :placeholder="isToday ? 'Add a task for today' : `Add a task for ${nearText(day).replace(/^To/, 'to')}`" />
+        <TaskAdd ref="add" :start="{ due: dateOf(day) }" :placeholder="isToday ? 'Add a task for today' : `Add a task for ${nearText(day).replace(/^(To|Yes)/, (w) => w.toLowerCase())}`" />
         <section v-if="isNarrow && events.length" class="flex flex-col gap-1"><h2 class="px-2 pb-1 text-base-semibold text-ink-gray-8">Schedule</h2><AgendaRow v-for="e in events" :key="e.key" :entry="e" :day="day" /></section>
         <TaskGroup v-for="g in groups" :key="g.key" :name="g.name" :tasks="g.tasks" :late="g.key === 'late'" :hide-day="g.key !== 'late'">
           <template v-if="g.key === 'late'" #actions><Button variant="ghost" label="Move all to today" @click="putAllOn(g.tasks, day)" /></template>
         </TaskGroup>
         <EmptyState v-if="!left" :icon="done.length ? 'lucide-circle-check-big' : 'lucide-sun'" :title="done.length ? 'Everything is done' : 'Nothing to do'" :text="done.length ? undefined : 'Add a task above, or give one of your other tasks this day.'" />
+        <HabitStrip :day="day" />
         <TaskGroup v-if="done.length" name="Done" :tasks="done" hide-day />
         <section v-if="waiting.length">
           <Button variant="ghost" :icon-left="more ? 'lucide-chevron-down' : 'lucide-chevron-right'" :label="`${count(waiting.length, 'task')} without a day`" :aria-expanded="more" @click="more = !more" />

@@ -5,6 +5,7 @@ import { parseRule } from '../../../shared/repeat.ts';
 import { HttpError } from '../../http.ts';
 import { googleRouter, keepOne } from './google-routes.ts';
 import { between, changeEvent, createEvent, mayWrite, removeEvent, search } from './events.ts';
+import { habitRouter } from './habits.ts';
 import { listen, tell } from './live.ts';
 import { reminders } from './reminders.ts';
 import type { When } from './series.ts';
@@ -15,7 +16,7 @@ import { sweep, takeBack } from './undo.ts';
 import { isZone } from './zone.ts';
 
 export const router = Router();
-router.use(taskRouter, googleRouter);
+router.use(taskRouter, habitRouter, googleRouter);
 
 const text = (max: number) => z.string().trim().max(max, 'That text is too long').nullable().transform((v) => v || null);
 const zone = z.string().max(64).refine(isZone, 'Unknown time zone');

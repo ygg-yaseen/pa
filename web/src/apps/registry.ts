@@ -35,6 +35,7 @@ export const screens: Record<string, AppScreens> = {
       { label: 'Today', icon: 'lucide-sun', route: '/planner/today', mobile: true },
       { label: 'Calendar', icon: 'lucide-calendar-days', route: '/planner/calendar', mobile: true },
       { label: 'Tasks', icon: 'lucide-circle-check-big', route: '/planner/tasks', mobile: true },
+      { label: 'Habits', icon: 'lucide-target', route: '/planner/habits' },
       { label: 'Planner settings', icon: 'lucide-settings-2', route: '/planner/settings' },
     ],
     routes: {
@@ -44,6 +45,7 @@ export const screens: Record<string, AppScreens> = {
         { path: 'today', component: () => import('./planner/Today.vue') },
         { path: 'calendar', component: () => import('./planner/Calendar.vue') },
         { path: 'tasks', component: () => import('./planner/Tasks.vue') },
+        { path: 'habits', component: () => import('./planner/Habits.vue') },
         { path: 'settings', component: () => import('./planner/Settings.vue') },
       ],
     },

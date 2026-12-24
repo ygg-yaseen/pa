@@ -2,8 +2,8 @@
 import { DatePicker, Select, TextInput } from 'frappe-ui';
 import { computed, ref } from 'vue';
 import { dateOf, say, weekday, ymd } from './dates.ts';
-import { settings } from './meta.ts';
 import { describe, formatRule, isLastOfKind, newRule, nth, parseRule, placeInMonth, presets, type Rule, weekdays, withoutEnd } from './repeat.ts';
+import Weekdays from './Weekdays.vue';
 
 /** How something repeats: the usual choices, or any mix of days. `start` is its first day. */
 const props = defineProps<{ start: number; label?: string }>();
@@ -35,7 +35,6 @@ const unit = computed({
 });
 const units = computed(() => (['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const).map((value, i) => ({ value, label: ['day', 'week', 'month', 'year'][i] + (parsed.value?.interval === 1 ? '' : 's') })));
 const every = computed({ get: () => String(parsed.value?.interval ?? 1), set: (v) => { const n = Math.round(Number(v)); if (n >= 1 && n <= 999) change({ interval: n }); } });
-const week = computed(() => [0, 1, 2, 3, 4, 5, 6].map((i) => (i + settings.value.week_start) % 7));
 const days = computed(() => new Set((parsed.value?.byDay.length ? parsed.value.byDay.map((d) => d.day) : [weekday(props.start)])));
 function toggle(d: number) {
   const next = new Set(days.value);
@@ -70,9 +69,7 @@ const times = computed({ get: () => String(parsed.value?.count ?? 10), set: (v) 
           <Select v-if="unit === 'MONTHLY'" class="min-w-44" :model-value="monthlyNow" :options="monthly.map(({ label: l, value: v }) => ({ label: l, value: v }))" aria-label="Day of the month" @update:model-value="(v) => change(monthly.find((m) => m.value === v)!.set)" />
           <span v-if="unit === 'YEARLY'">on {{ say(start, { day: 'numeric', month: 'long' }) }}</span>
         </div>
-        <div v-if="unit === 'WEEKLY'" class="flex gap-1.5" role="group" aria-label="Days of the week">
-          <button v-for="d in week" :key="d" type="button" :aria-pressed="days.has(d)" :aria-label="weekdays[d]" class="grid size-8 place-items-center rounded-full text-sm-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3" :class="days.has(d) ? 'bg-surface-gray-10 text-ink-base' : 'bg-surface-gray-3 text-ink-gray-7 hover:bg-surface-gray-4'" @click="toggle(d)">{{ weekdays[d][0] }}</button>
-        </div>
+        <Weekdays v-if="unit === 'WEEKLY'" :days="days" @toggle="toggle" />
       </template>
       <div class="flex flex-wrap items-center gap-2 text-base text-ink-gray-7">
         Ends <Select v-model="ends" class="w-28" :options="[{ label: 'Never', value: 'never' }, { label: 'On a day', value: 'on' }, { label: 'After', value: 'after' }]" aria-label="Ends" />
