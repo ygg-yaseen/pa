@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
 import { HttpError } from '../../http.ts';
+import type { Base, Info } from './google/convert.ts';
 import { align, forReading, forStoring, keyOf, lastEnd, moveSeries, occurrences, repeats, type Series, splitSeries, startOf, type When } from './series.ts';
 import { undoable } from './undo.ts';
 import { instant } from './zone.ts';
@@ -10,19 +11,22 @@ export type Input = Content & { calendar_id: number; when: When; rule: string | 
 export type Scope = 'one' | 'following' | 'all';
 export type Row = Content & {
   id: number; calendar_id: number; series_id: number | null; origin: string | null; cancelled: boolean;
-  all_day: boolean; starts: Date; ends: Date; time_zone: string; rule: string | null; dates: string[]; deleted_at: Date | null; version: number;
+  all_day: boolean; starts: Date; ends: Date; time_zone: string; rule: string | null; dates: string[]; deleted_at: Date | null; version: number; changed_at: Date;
+  google_id: string | null; google_home: string | null; google_etag: string | null; google_base: Base | null; google_info: Info | null; google_error: string | null; sent: number | null;
 };
 /** One event as a calendar shows it. A series gives one for every time it happens. */
 export type Item = Content & {
   event: number; origin: string | null; calendar_id: number; all_day: boolean;
   /** Dates for all-day events, the last day included; moments in time for the others. */
   start: string; end: string; time_zone: string; rule: string | null; repeats: boolean; changed: boolean;
+  /** What only Google knows, and why it did not take the last change */
+  google: Omit<Info, 'uid' | 'emails'> | null; refused: string | null;
 };
 
 const CONTENT = ['title', 'notes', 'location', 'color', 'busy', 'reminders'] as const;
 const contentOf = (r: Row): Content => Object.fromEntries(CONTENT.map((k) => [k, r[k]])) as Content;
 export const seriesOf = (r: Row): Series => ({ allDay: r.all_day, start: r.starts.getTime(), end: r.ends.getTime(), zone: r.time_zone, rule: r.rule, dates: r.dates });
-const timing = (s: Series) => {
+export const timing = (s: Series) => {
   const over = lastEnd(s);
   return { all_day: s.allDay, starts: new Date(s.start), ends: new Date(s.end), time_zone: s.zone, rule: s.rule, dates: s.dates, over_at: over === null ? null : new Date(over) };
 };
@@ -31,11 +35,12 @@ const once = (w: When): Series => ({ ...w, rule: null, dates: [] });
 /* ---------- reading ---------- */
 
 export function itemOf(r: Row, start: number, end: number, master = r): Item {
-  const s = seriesOf(master);
+  const s = seriesOf(master), info = r.google_info ?? master.google_info;
   return {
     event: master.id, origin: repeats(s) ? r.origin ?? keyOf(s.allDay, start) : null, calendar_id: r.calendar_id, ...contentOf(r),
     all_day: r.all_day, start: r.all_day ? dateOf(start / DAY) : new Date(start).toISOString(), end: r.all_day ? dateOf(Math.max(start, end - DAY) / DAY) : new Date(end).toISOString(),
     time_zone: r.time_zone, rule: forReading(s, s.rule), repeats: repeats(s), changed: r !== master,
+    google: info && { link: info.link, call: info.call, locked: info.locked, answer: info.answer, guests: info.guests }, refused: r.google_error ?? master.google_error,
   };
 }
 const touches = (start: number, end: number, from: number, to: number) => start < to && (end > from || start >= from);
@@ -92,7 +97,7 @@ export async function search(db: Pool, words: string, limit = 50): Promise<Item[
 
 /* ---------- writing: always inside one transaction ---------- */
 
-async function insert(c: PoolClient, row: Partial<Row> & Record<string, unknown>): Promise<number> {
+export async function insert(c: PoolClient, row: Partial<Row> & Record<string, unknown>): Promise<number> {
   const keys = Object.keys(row);
   return (await c.query(`insert into pl_event(${keys.join(',')}) values (${keys.map((_, i) => `$${i + 1}`).join(',')}) returning id`, Object.values(row))).rows[0].id;
 }
@@ -162,9 +167,18 @@ async function changeAll(c: PoolClient, id: number, origin: string | null, input
   for (const [kidId, key] of later) await c.query('update pl_event set origin=$2 where id=$1', [kidId, key]);
 }
 
+/** Somebody else's event, or one Google makes itself: only what concerns nobody but you can change. */
+export const YOURS = ['color', 'reminders', 'busy'];
+function mayChange(r: Row, scope: Scope, series: boolean, input: Partial<Input> = {}) {
+  if (!r.google_info?.locked) return;
+  if (Object.keys(input).some((k) => !YOURS.includes(k))) throw new HttpError(403, 'Only the person who made this event can change it. You can change its colour and reminders.');
+  if (scope === 'following' && series) throw new HttpError(403, 'This works for one of these events or for all of them');
+}
+
 async function change(c: PoolClient, id: number, origin: string | null, scope: Scope, input: Partial<Input>): Promise<number[]> {
   if (input.calendar_id !== undefined) await mayWrite(c, input.calendar_id);
   const { master, s, at, seen, kid, kids } = await open(c, id, origin);
+  mayChange(kid ?? master, scope, repeats(s), input);
   if (!repeats(s) || scope === 'all') { await changeAll(c, id, origin, input); return []; }
 
   if (scope === 'one') {
@@ -189,6 +203,7 @@ async function change(c: PoolClient, id: number, origin: string | null, scope: S
 
 async function remove(c: PoolClient, id: number, origin: string | null, scope: Scope): Promise<number[]> {
   const { master, s, at, seen, kid, kids } = await open(c, id, origin);
+  mayChange(kid ?? master, scope, repeats(s));
   if (!repeats(s) || scope === 'all' || (scope === 'following' && !beganBefore(s, kids, at))) { await bury(c, id); return []; }
   if (scope === 'following') {
     await save(c, id, timing({ ...s, ...splitSeries(s, at).before }));

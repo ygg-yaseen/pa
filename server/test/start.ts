@@ -21,12 +21,14 @@ export async function ok(method: string, path: string, body?: unknown) {
 }
 export const userDb = async () => db.openPool('alice', null);
 
-export function start(app: string) {
+/** `then`: what else has to happen before the first test. */
+export function start(app: string, then?: () => Promise<unknown>) {
   before(async () => {
     origin.url = await open();
     await ok('POST', '/setup', { master: 'master-pass-1' });
     cookie = (await call('POST', '/databases', { master: 'master-pass-1', name: 'alice', login: 'alice', password: 'alice-pass-12' })).cookie;
     await ok('POST', `/apps/${app}/enable`);
+    await then?.();
   });
   after(close);
 }

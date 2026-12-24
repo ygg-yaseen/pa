@@ -49,5 +49,7 @@ export async function takeBack(db: Pool, key: string) {
 
 /** Empties the bin, once nothing in it can be undone any more. */
 export async function sweep(db: Pool) {
-  for (const { table } of Object.values(kinds)) await db.query(`delete from ${table} where deleted_at < now() - $1 * interval '1 second'`, [UNDO_SECONDS * 2]);
+  const old = `deleted_at < now() - ${UNDO_SECONDS * 2} * interval '1 second'`;
+  await db.query(`delete from pl_event where ${old} and (google_id is null or sent = version)`); // Google has to hear of it first
+  await db.query(`delete from pl_task where ${old}`);
 }

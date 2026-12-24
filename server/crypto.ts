@@ -1,4 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { config } from './config.ts';
 
 const kdf = (password: string, salt: Buffer) =>
   new Promise<Buffer>((ok, bad) =>
@@ -33,6 +36,20 @@ export async function openWithPassword(password: string, sealed: string) {
 const tokenKey = (t: string) => Buffer.from(hkdfSync('sha256', t, '', 'pa-session', 32));
 export const sealWithToken = (t: string, text: string) => seal(tokenKey(t), text);
 export const openWithToken = (t: string, sealed: string) => open(tokenKey(t), sealed);
+
+/** For secrets PA needs while nobody is signed in, such as its way into Google. */
+let ownKey: Buffer | undefined;
+function keyFromFile(): Buffer {
+  if (ownKey) return ownKey;
+  mkdirSync(dirname(config.keyFile), { recursive: true, mode: 0o700 });
+  try { writeFileSync(config.keyFile, randomBytes(32), { flag: 'wx', mode: 0o600 }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+  const key = readFileSync(config.keyFile);
+  if (key.length !== 32) throw new Error(`${config.keyFile} is not a key PA wrote`);
+  return (ownKey = key);
+}
+export const sealHere = (text: string) => seal(keyFromFile(), text);
+/** Null when it was sealed on another computer, or the key file is gone. */
+export const openHere = (sealed: string) => open(keyFromFile(), sealed);
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);

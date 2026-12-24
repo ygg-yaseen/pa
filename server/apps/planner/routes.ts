@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { DAY, dayOf } from '../../../shared/days.ts';
 import { parseRule } from '../../../shared/repeat.ts';
 import { HttpError } from '../../http.ts';
-import { between, changeEvent, createEvent, removeEvent, search } from './events.ts';
+import { googleRouter, keepOne } from './google-routes.ts';
+import { between, changeEvent, createEvent, mayWrite, removeEvent, search } from './events.ts';
 import { listen, tell } from './live.ts';
 import type { When } from './series.ts';
 import { readSettings, writeSettings } from './settings.ts';
@@ -13,7 +14,7 @@ import { sweep, takeBack } from './undo.ts';
 import { isZone } from './zone.ts';
 
 export const router = Router();
-router.use(taskRouter);
+router.use(taskRouter, googleRouter);
 
 const text = (max: number) => z.string().trim().max(max, 'That text is too long').nullable().transform((v) => v || null);
 const zone = z.string().max(64).refine(isZone, 'Unknown time zone');
@@ -55,13 +56,13 @@ const calendarBody = z.object({
 /* ---------- everything the screens share ---------- */
 
 router.get('/meta', async (req, res) => {
-  const [calendars, settings, own] = await Promise.all([
-    req.db.query('select id, name, color, visible, writable, reminders from pl_calendar order by writable desc, id'),
-    readSettings(req.db), lists(req.db),
+  const [calendars, settings, own, google] = await Promise.all([
+    req.db.query('select id, name, color, visible, writable, reminders, google_id from pl_calendar order by writable desc, id'),
+    readSettings(req.db), lists(req.db), req.db.query('select email, problem, message from pl_google where refresh is not null'),
   ]);
   const usable = calendars.rows.filter((c) => c.writable);
   const chosen = usable.find((c) => c.id === settings.default_calendar) ?? usable[0];
-  res.json({ calendars: calendars.rows, lists: own, settings: { ...settings, default_calendar: chosen?.id ?? null } });
+  res.json({ calendars: calendars.rows, lists: own, google: google.rows[0] ?? null, settings: { ...settings, default_calendar: chosen?.id ?? null } });
 });
 router.patch('/settings', async (req, res) => {
   await writeSettings(req.db, req.body);
@@ -95,12 +96,25 @@ router.patch('/calendars/:id', async (req, res) => {
   res.json({ ok: true });
 });
 router.delete('/calendars/:id', async (req, res) => {
-  const { rows } = await req.db.query('select id from pl_calendar where writable');
-  if (rows.every((r) => r.id === ref(req))) throw new HttpError(409, 'Keep at least one calendar');
-  const { rowCount } = await req.db.query('delete from pl_calendar where id=$1', [ref(req)]);
-  if (!rowCount) throw new HttpError(404, 'That calendar no longer exists');
+  const { rows: [cal] } = await req.db.query('select google_id from pl_calendar where id=$1', [ref(req)]);
+  if (!cal) throw new HttpError(404, 'That calendar no longer exists');
+  if (cal.google_id) throw new HttpError(409, 'This calendar belongs to Google. You can hide it in PA, or delete it in Google Calendar.');
+  await keepOne(req.db, ref(req));
+  await req.db.query('delete from pl_calendar where id=$1', [ref(req)]);
   tell(req.db, { meta: true, events: true });
   res.json({ ok: true });
+});
+
+/** Everything in a calendar that is only in PA goes to another one, such as one of Google's. */
+router.post('/calendars/:id/move', async (req, res) => {
+  const { to } = z.object({ to: z.number('Choose a calendar').int().positive() }).strict().parse(req.body);
+  await mayWrite(req.db, to);
+  const { rows: [from] } = await req.db.query('select google_id from pl_calendar where id=$1', [ref(req)]);
+  if (!from) throw new HttpError(404, 'That calendar no longer exists');
+  if (from.google_id) throw new HttpError(409, 'The events of a Google calendar stay in Google');
+  const { rowCount } = await req.db.query('update pl_event set calendar_id=$2, version=version+1, changed_at=now() where calendar_id=$1 and deleted_at is null', [ref(req), to]);
+  tell(req.db, { events: true });
+  res.json({ moved: rowCount });
 });
 
 /* ---------- events ---------- */

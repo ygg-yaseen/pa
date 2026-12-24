@@ -1,4 +1,5 @@
 // Throw-away databases for one test run. Import this before anything else from the server.
+import { rm } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import pg from 'pg';
@@ -30,4 +31,5 @@ export async function close() {
   for (const n of await named('select datname "name" from pg_database where starts_with(datname, $1)')) await c.query(`drop database ${n} with (force)`);
   for (const n of await named('select rolname "name" from pg_roles where starts_with(rolname, $1)')) await c.query(`drop role ${n}`);
   await c.end();
+  await rm(config.keyFile, { force: true });
 }

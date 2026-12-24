@@ -141,12 +141,14 @@ api.post('/apps/:id/enable', async (req, res) => {
   if (!app) throw new HttpError(404, 'This app is not available yet');
   await migrate(req.db, app.id, app.migrations ?? []);
   await req.db.query('insert into pa_app(id,enabled) values ($1,true) on conflict (id) do update set enabled=true', [app.id]);
+  app.start?.(req.db);
   res.json({ ok: true });
 });
 
 /** Turning an app off hides it and blocks its API; its data stays. */
 api.post('/apps/:id/disable', async (req, res) => {
   await req.db.query('update pa_app set enabled=false where id=$1', [req.params.id]);
+  await apps.find((a) => a.id === req.params.id)?.stop?.(req.db);
   res.json({ ok: true });
 });
 

@@ -64,4 +64,35 @@ export const migrations: Migration[] = [
    create index on pl_task (parent_id);
    create index on pl_task (due);
    create index on pl_task (done_at);`,
+
+  // 3: Google Calendar
+  `create table pl_google (
+     one boolean primary key default true check (one), -- a single account
+     client text not null, -- sealed: the key file Google gave for this PA
+     refresh text, -- sealed: the way in, null until somebody signed in
+     scopes text not null default '',
+     email text,
+     listed_at timestamptz, -- when the list of calendars was last read
+     synced_at timestamptz,
+     problem text, message text);
+   -- Which of the account's calendars PA shows. Kept also for those it does not.
+   create table pl_google_calendar (google_id text primary key, sync boolean not null);
+
+   alter table pl_calendar
+     add google_id text unique,
+     add google_base json, -- name, colour and reminders as Google last had them
+     add zone text,
+     add sync_token text, -- Google then sends only what is new
+     add synced_at timestamptz;
+
+   alter table pl_event
+     add google_id text,
+     add google_home text, -- the Google calendar it is in
+     add google_etag text,
+     add google_base json, -- how Google last had it: what differs has been changed here
+     add google_info json, -- what only Google knows: guests, links
+     add google_error text, -- why Google did not take a change
+     add sent int; -- the version Google has. Another one still has to go there.
+   create unique index pl_event_google on pl_event (google_home, google_id);
+   create index on pl_event (id) where version is distinct from sent;`,
 ];

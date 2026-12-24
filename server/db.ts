@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { config } from './config.ts';
 import { token } from './crypto.ts';
-import { apps, type Migration } from './apps/registry.ts';
+import { apps, type Migration, type PaApp } from './apps/registry.ts';
 
 pg.types.setTypeParser(1700, Number); // numeric
 pg.types.setTypeParser(20, Number);   // bigint (counts)
@@ -104,7 +104,7 @@ export function openPool(name: string, password: string | null): Promise<pg.Pool
       const who = password === null ? { connectionString: urlFor(db), options: `-c role=${role}` } : { connectionString: urlFor(db, role, password) };
       const pool = new pg.Pool({ ...who, max: 5, idleTimeoutMillis: 60_000 });
       pool.on('error', (e) => console.error('pool:', e.message));
-      try { await migrateAll(pool); } catch (e) { await pool.end(); throw e; }
+      try { for (const app of await migrateAll(pool)) app.start?.(pool); } catch (e) { await pool.end(); throw e; }
       return pool;
     })();
     pools.set(name, p);
@@ -115,7 +115,7 @@ export function openPool(name: string, password: string | null): Promise<pg.Pool
 export async function closePool(name: string) {
   const p = pools.get(name);
   pools.delete(name);
-  if (p) await p.then((x) => x.end()).catch(() => {});
+  if (p) await p.then(async (x) => { await Promise.all(apps.map((a) => a.stop?.(x))); await x.end(); }).catch(() => {});
 }
 export async function closeAll() {
   await Promise.all([...pools.keys()].map(closePool));
@@ -140,11 +140,11 @@ export async function migrate(pool: pg.Pool, app: string, steps: Migration[]) {
   });
 }
 
-async function migrateAll(pool: pg.Pool) {
+/** Brings every app that is turned on up to date, and says which those are. */
+async function migrateAll(pool: pg.Pool): Promise<PaApp[]> {
   await migrate(pool, 'core', core);
   const { rows } = await pool.query('select id from pa_app where enabled');
-  for (const { id: appId } of rows) {
-    const app = apps.find((a) => a.id === appId);
-    if (app?.migrations) await migrate(pool, app.id, app.migrations);
-  }
+  const on = apps.filter((a) => rows.some((r) => r.id === a.id));
+  for (const app of on) if (app.migrations) await migrate(pool, app.id, app.migrations);
+  return on;
 }
