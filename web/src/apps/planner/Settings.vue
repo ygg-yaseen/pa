@@ -20,9 +20,11 @@ const moving = ref<Calendar | null>(null);
 /** Where a calendar lives, once there is more than one place */
 const home = (c: Calendar) => (c.google_id ? 'Google · ' : google.value?.connected && c.writable ? 'Only in PA · ' : '');
 const movable = (c: Calendar) => c.writable && !c.google_id && calendars.value.some((k) => k.google_id && k.writable);
+/** Counts the choices that were refused: the fields are drawn anew then, to show what is kept. */
+const refused = ref(0);
 /** Each choice is kept as soon as it is made. */
 async function save(o: Partial<Settings>) {
-  try { await patch(`${base}/settings`, o); } catch (e) { toast.error((e as Error).message); }
+  try { await patch(`${base}/settings`, o); } catch (e) { toast.error((e as Error).message); refused.value++; }
   await reloadMeta();
 }
 const lengths = [15, 30, 45, 60, 90, 120].map((m) => ({ value: String(m), label: m < 60 ? `${m} minutes` : m === 60 ? '1 hour' : `${m / 60} hours` }));
@@ -31,10 +33,10 @@ const lengths = [15, 30, 45, 60, 90, 120].map((m) => ({ value: String(m), label:
   <AppHeader title="Planner settings" />
   <div class="page max-w-3xl">
     <GooglePanel />
-    <ReminderPanel @save="save" />
+    <ReminderPanel :key="refused" @save="save" />
     <section class="panel flex flex-col gap-4 p-5">
       <h2 class="text-lg-semibold">Calendar</h2>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div :key="refused" class="grid gap-4 sm:grid-cols-2">
         <Select label="Week starts on" :model-value="String(settings.week_start)" :options="[{ label: 'Sunday', value: '0' }, { label: 'Monday', value: '1' }, { label: 'Saturday', value: '6' }]" @update:model-value="(v) => save({ week_start: Number(v) })" />
         <Select label="Clock" :model-value="settings.clock" :options="[{ label: '4:30 pm', value: '12' }, { label: '16:30', value: '24' }]" @update:model-value="(v) => save({ clock: v as '12' | '24' })" />
         <TimePicker label="Day starts at" :model-value="settings.day_start" :interval="30" :format="clockFormat()" :clearable="false" @update:model-value="(v) => v && v !== settings.day_start && save({ day_start: v })" />
