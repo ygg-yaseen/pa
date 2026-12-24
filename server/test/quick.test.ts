@@ -120,3 +120,11 @@ test('a part can be left alone', () => {
   assert.equal(read('Dentist tomorrow 4pm', ['time']), 'Dentist 4pm | 2026-12-26');
   assert.equal(read('Pay rent every month !high', ['rule', 'priority']), 'Pay rent every month !high');
 });
+
+test('a line on the page of another day belongs to that day', () => {
+  const on = (line: string, day: string) => { const q = readQuick(line, { today: dayOf('2026-12-25'), now: 600, day: dayOf(day), lists }); return `${q.title} | ${q.due === null ? '' : dateOf(q.due)}${q.rule ? ` | ${q.rule}` : ''}`; };
+  assert.equal(on('Call mum 8am', '2026-12-29'), 'Call mum | 2026-12-29');
+  assert.equal(on('Call mum 8am', '2026-12-25'), 'Call mum | 2026-12-26');
+  assert.equal(on('Stretch every day', '2026-12-29'), 'Stretch | 2026-12-29 | FREQ=DAILY');
+  assert.equal(on('Call mum tomorrow 8am', '2026-12-29'), 'Call mum | 2026-12-26');
+});

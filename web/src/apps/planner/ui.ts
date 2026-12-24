@@ -1,7 +1,8 @@
 import { toast } from 'frappe-ui';
 import { ref, shallowRef } from 'vue';
 import { del, patch, post } from '../../api.ts';
-import { bump } from './meta.ts';
+import { minutesOf, now, timed, todayDay } from './dates.ts';
+import { bump, settings } from './meta.ts';
 import { base, type Item, type Scope, type TopTask, type When } from './types.ts';
 
 /** What can be sent for an event. */
@@ -27,6 +28,12 @@ export const moving = shallowRef<{ key: string; when: When } | null>(null);
 export const itemKey = (i: Item) => `${i.event}/${i.origin ?? ''}`;
 export const anyOpen = () => Boolean(detail.value || draft.value || editing.value || question.value || taskForm.value || searching.value);
 export function closeAll() { detail.value = null; draft.value = null; editing.value = null; taskForm.value = null; searching.value = false; question.value?.answer(null); }
+
+/** A new event at the next full hour today, or in the morning of another day. */
+export function newEvent(day = todayDay()) {
+  const from = day === todayDay() ? Math.min(23 * 60, Math.ceil((minutesOf(now.value) + 1) / 60) * 60) : 9 * 60;
+  editing.value = { start: { when: timed(day, from, from + settings.value.length) } };
+}
 
 const ask = (verb: 'Change' | 'Delete', choices: Scope[]) => (choices.length === 1 ? Promise.resolve(choices[0]) : new Promise<Scope | null>((resolve) => {
   question.value = { verb, choices, answer: (s) => { question.value = null; resolve(s); } };

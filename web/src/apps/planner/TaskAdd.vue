@@ -14,7 +14,7 @@ const props = defineProps<{ start?: Partial<TaskBody>; placeholder?: string }>()
 const line = ref(''), skip = ref<Part[]>([]), error = ref(''), busy = ref(false), inside = ref(false);
 const input = useTemplateRef('input');
 watch(line, (v) => { error.value = ''; if (!v.trim()) skip.value = []; });
-const read = computed(() => readQuick(line.value, { today: todayDay(), now: minutesOf(now.value), lists: lists.value, skip: skip.value }));
+const read = computed(() => readQuick(line.value, { today: todayDay(), now: minutesOf(now.value), day: props.start?.due ? dayOf(props.start.due) : undefined, lists: lists.value, skip: skip.value }));
 const body = computed<Partial<TaskBody> & { title: string }>(() => {
   const q = read.value;
   return {

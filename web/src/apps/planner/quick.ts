@@ -7,7 +7,8 @@ import { firstDay, formatRule, newRule, parseRule, type Rule } from '../../../..
  */
 export type Part = 'due' | 'time' | 'minutes' | 'rule' | 'priority' | 'list';
 export type Quick = { title: string; due: number | null; time: number | null; minutes: number | null; rule: string | null; priority: number; list: number | null };
-export type Setting = { today: number; now: number; lists?: { id: number; name: string }[]; skip?: Part[] };
+/** `day`: the one in view, taken where the line names none. */
+export type Setting = { today: number; now: number; day?: number; lists?: { id: number; name: string }[]; skip?: Part[] };
 
 const DAYS: Record<string, number> = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tues: 2, tue: 2, wednesday: 3, weds: 3, wed: 3, thursday: 4, thurs: 4, thur: 4, thu: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
 const LONG = 'sunday|monday|tuesday|wednesday|thursday|friday|saturday', NAME = `${LONG}|sun|mon|tues|tue|weds|wed|thurs|thur|thu|fri|sat`;
@@ -81,7 +82,7 @@ function clockOf(h: string, m: string | undefined, half: string | undefined, gue
   return hour > 23 ? null : (guess && hour >= 1 && hour < 8 ? hour + 12 : hour) * 60 + min;
 }
 
-export function readQuick(line: string, { today, now, lists = [], skip = [] }: Setting): Quick {
+export function readQuick(line: string, { today, now, day = today, lists = [], skip = [] }: Setting): Quick {
   let rest = line;
   const q: Quick = { title: '', due: null, time: null, minutes: null, rule: null, priority: 0, list: null };
   const cut = (from: number, to: number) => { rest = rest.slice(0, from) + DONE + rest.slice(to); };
@@ -183,9 +184,9 @@ export function readQuick(line: string, { today, now, lists = [], skip = [] }: S
   }
 
   // Without a day: the first one that fits, and not an hour that is already over.
-  const past = q.time !== null && q.time <= now;
-  if (rule) { q.rule = formatRule(rule); q.due = firstDay({ ...parseRule(q.rule)!, count: null }, q.due ?? (past ? today + 1 : today)); }
-  else if (q.time !== null && !skip.includes('due')) q.due ??= past ? today + 1 : today;
+  const first = day === today && q.time !== null && q.time <= now ? today + 1 : day;
+  if (rule) { q.rule = formatRule(rule); q.due = firstDay({ ...parseRule(q.rule)!, count: null }, q.due ?? first); }
+  else if (q.time !== null && !skip.includes('due')) q.due ??= first;
   if (q.due === null) q.time = null;
   const title = rest.replace(/\s*\0(?:\s*\0)*(?:([,;.!?])|\s*)/g, (_, mark) => mark ?? ' ').replace(/\s+/g, ' ').replace(/,\s*(?=[,;.!?])/g, '').replace(/^[\s,;–-]+|[\s,;–-]+$/g, '').replace(/^remind me to /i, '');
   // "Tomorrow buy milk" and "Remind me to buy milk" both leave "Buy milk".

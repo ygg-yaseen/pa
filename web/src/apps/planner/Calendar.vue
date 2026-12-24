@@ -6,14 +6,14 @@ import PageState from '../../components/PageState.vue';
 import { useQuery } from '../../query.ts';
 import { isMobile, slim } from '../../session.ts';
 import Agenda from './Agenda.vue';
-import { addMonth, dateOf, dayOf, monthBegin, now, minutesOf, say, spanOf, timed, todayDay, weekBegin, ymd } from './dates.ts';
+import { addMonth, dateOf, dayOf, monthBegin, say, spanOf, todayDay, weekBegin, ymd } from './dates.ts';
 import { useEntries } from './entries.ts';
 import MonthGrid from './MonthGrid.vue';
-import { calendarOf, settings } from './meta.ts';
+import { calendarOf } from './meta.ts';
 import SidePanel from './SidePanel.vue';
 import TaskTray from './TaskTray.vue';
 import TimeGrid from './TimeGrid.vue';
-import { anyOpen, detail, editing, itemKey, searching, wanted } from './ui.ts';
+import { anyOpen, detail, itemKey, newEvent, searching, wanted } from './ui.ts';
 
 type View = 'day' | 'week' | 'month' | 'agenda';
 const names: Record<View, string> = { day: 'Day', week: 'Week', month: 'Month', agenda: 'List' };
@@ -45,12 +45,7 @@ const title = computed(() => {
 const step = (n: number) => go(view.value === 'day' ? day.value + n : view.value === 'week' ? day.value + (isMobile.value ? THREE : 7) * n : view.value === 'agenda' ? day.value + 30 * n : addMonth(monthBegin(day.value), n));
 const onToday = computed(() => todayDay() >= range.value.from && todayDay() <= range.value.to);
 
-/** A new event at the next full hour, on the day in view. */
-function add() {
-  const today = onToday.value, d = today ? todayDay() : view.value === 'month' ? monthBegin(day.value) : day.value;
-  const from = today ? Math.min(23 * 60, Math.ceil((minutesOf(now.value) + 1) / 60) * 60) : 9 * 60;
-  editing.value = { start: { when: timed(d, from, from + settings.value.length) } };
-}
+const add = () => newEvent(onToday.value ? todayDay() : view.value === 'month' ? monthBegin(day.value) : day.value);
 
 /** Opens a found event where it is, once its day is on the page. */
 watch(wanted, (w) => { if (w) go(spanOf(w).day); }, { immediate: true });
