@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dateOf, dayOf } from '../../shared/days.ts';
-import { firstDay, formatRule, moveRule, parseRule, ruleDays } from '../../shared/repeat.ts';
+import { firstDay, formatRule, moveRule, nextDue, parseRule, pinRule, ruleDays } from '../../shared/repeat.ts';
 
 const days = (rule: string, start: string, n: number) => ruleDays(parseRule(rule)!, dayOf(start), dayOf(start), dayOf(start) + 5000).slice(0, n).map(dateOf);
 const years = (o: Record<number, string>) => Object.entries(o).flatMap(([y, list]) => list.split(' ').map((d) => `${y}-${d}`));
@@ -64,4 +64,27 @@ test('a rule follows when one of its days moves', () => {
   assert.equal(move('FREQ=MONTHLY;BYMONTHDAY=-1', '2026-11-30', '2026-12-31'), 'FREQ=MONTHLY;BYMONTHDAY=-1');
   assert.equal(move('FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=31', '2026-12-31', '2027-01-01'), 'FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1');
   assert.equal(move('FREQ=DAILY', '2026-12-31', '2027-01-01'), 'FREQ=DAILY');
+});
+
+test('the next day of a repeating task', () => {
+  const next = (rule: string, due: string, today = '2026-12-25') => { const n = nextDue(rule, due, today); return n && `${n.due} ${n.rule}`; };
+  assert.equal(next('FREQ=DAILY', '2026-12-20'), '2026-12-26 FREQ=DAILY'); // late: not once for every day missed
+  assert.equal(next('FREQ=DAILY', '2026-12-28'), '2026-12-29 FREQ=DAILY'); // early
+  assert.equal(next('FREQ=DAILY;INTERVAL=3', '2026-12-20'), '2026-12-26 FREQ=DAILY;INTERVAL=3');
+  assert.equal(next('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR', '2026-12-25', '2027-01-02'), '2027-01-08 FREQ=WEEKLY;INTERVAL=2;BYDAY=FR');
+  assert.equal(next('FREQ=WEEKLY;BYDAY=WE', '2026-12-26', '2026-12-26'), '2026-12-30 FREQ=WEEKLY;BYDAY=WE'); // put off to a Saturday
+  assert.equal(next('FREQ=MONTHLY;BYMONTHDAY=31', '2026-12-31', '2026-12-31'), '2027-01-31 FREQ=MONTHLY;BYMONTHDAY=31');
+  assert.equal(next('FREQ=MONTHLY;BYMONTHDAY=-1', '2027-01-31', '2027-01-31'), '2027-02-28 FREQ=MONTHLY;BYMONTHDAY=-1');
+  assert.equal(next('FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', '2028-02-29', '2028-02-29'), '2032-02-29 FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29');
+  assert.equal(next('FREQ=DAILY;COUNT=3', '2026-12-25'), '2026-12-26 FREQ=DAILY;COUNT=2');
+  assert.equal(next('FREQ=DAILY;COUNT=3', '2026-12-20'), null); // all three days have gone by
+  assert.equal(next('FREQ=DAILY;COUNT=1', '2026-12-25'), null);
+  assert.equal(next('FREQ=WEEKLY;BYDAY=FR;UNTIL=20261231', '2026-12-25'), null);
+});
+test('a repeating task keeps its day', () => {
+  assert.equal(pinRule('FREQ=WEEKLY', '2026-12-25'), 'FREQ=WEEKLY;BYDAY=FR');
+  assert.equal(pinRule('FREQ=MONTHLY;INTERVAL=2', '2026-12-25'), 'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=25');
+  assert.equal(pinRule('FREQ=YEARLY', '2026-12-25'), 'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=25');
+  assert.equal(pinRule('FREQ=WEEKLY;BYDAY=MO', '2026-12-25'), 'FREQ=WEEKLY;BYDAY=MO');
+  assert.equal(pinRule('FREQ=DAILY', '2026-12-25'), 'FREQ=DAILY');
 });

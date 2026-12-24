@@ -154,11 +154,11 @@ test('search finds a series once, what comes next first', async () => {
   await add('Dentist', timed('2020-01-10T10:00:00Z', '2020-01-10T11:00:00Z'), { notes: 'Dr. 100% Rao_k' });
   await add('Dentist again', timed('2099-01-10T10:00:00Z', '2099-01-10T11:00:00Z'));
   await add('Dentist bill', whole('2021-01-01'), { rule: 'FREQ=MONTHLY' });
-  const found = await ok('GET', `${P}/search?q=dentist`);
+  const found = (await ok('GET', `${P}/search?q=dentist`)).events;
   assert.deepEqual(found.map((i: any) => i.title), ['Dentist bill', 'Dentist again', 'Dentist']);
   assert.ok(found[0].start >= new Date(Date.now() - 864e5).toISOString().slice(0, 10));
-  assert.equal((await ok('GET', `${P}/search?q=${encodeURIComponent('100% rao_K')}`)).length, 1);
-  assert.equal((await ok('GET', `${P}/search?q=${encodeURIComponent('100_')}`)).length, 0);
+  assert.equal((await ok('GET', `${P}/search?q=${encodeURIComponent('100% rao_K')}`)).events.length, 1);
+  assert.equal((await ok('GET', `${P}/search?q=${encodeURIComponent('100_')}`)).events.length, 0);
 });
 
 test('a calendar that can only be read cannot be changed, and deleting one removes its events', async () => {

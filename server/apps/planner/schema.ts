@@ -36,4 +36,32 @@ export const migrations: Migration[] = [
    create index on pl_event (starts);
 
    insert into pl_calendar(name, color) values ('Personal', '#257de0');`,
+
+  // 2: tasks
+  `create table pl_list (
+     id int generated always as identity primary key,
+     name text not null check (name <> ''),
+     color text not null check (color ~ '^#[0-9a-f]{6}$'));
+   insert into pl_list(name, color) values ('My tasks', '#257de0');
+
+   create table pl_task (
+     id bigint generated always as identity primary key,
+     list_id int not null references pl_list on delete cascade,
+     parent_id bigint references pl_task on delete cascade, -- a step of another task
+     title text not null check (title <> ''), notes text,
+     due date, due_time time, -- on the clock of wherever you are
+     minutes int check (minutes > 0), -- how long it takes
+     priority smallint not null default 0 check (priority between 0 and 3), -- 3 is high
+     rule text, -- ticking it off adds the next one
+     reminders int[], -- minutes before its time; null: when it is time
+     done_at timestamptz,
+     position double precision not null,
+     version int not null default 1,
+     deleted_at timestamptz,
+     created_at timestamptz not null default now(), changed_at timestamptz not null default now(),
+     check (due is not null or (due_time is null and rule is null)));
+   create index on pl_task (list_id);
+   create index on pl_task (parent_id);
+   create index on pl_task (due);
+   create index on pl_task (done_at);`,
 ];

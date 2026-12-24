@@ -3,13 +3,17 @@ import { z } from 'zod';
 import { DAY, dayOf } from '../../../shared/days.ts';
 import { parseRule } from '../../../shared/repeat.ts';
 import { HttpError } from '../../http.ts';
-import { between, changeEvent, createEvent, removeEvent, search, sweep, takeBack } from './events.ts';
+import { between, changeEvent, createEvent, removeEvent, search } from './events.ts';
 import { listen, tell } from './live.ts';
 import type { When } from './series.ts';
 import { readSettings, writeSettings } from './settings.ts';
+import { taskRouter } from './task-routes.ts';
+import { lists, searchTasks } from './tasks.ts';
+import { sweep, takeBack } from './undo.ts';
 import { isZone } from './zone.ts';
 
 export const router = Router();
+router.use(taskRouter);
 
 const text = (max: number) => z.string().trim().max(max, 'That text is too long').nullable().transform((v) => v || null);
 const zone = z.string().max(64).refine(isZone, 'Unknown time zone');
@@ -51,13 +55,13 @@ const calendarBody = z.object({
 /* ---------- everything the screens share ---------- */
 
 router.get('/meta', async (req, res) => {
-  const [calendars, settings] = await Promise.all([
+  const [calendars, settings, own] = await Promise.all([
     req.db.query('select id, name, color, visible, writable, reminders from pl_calendar order by writable desc, id'),
-    readSettings(req.db),
+    readSettings(req.db), lists(req.db),
   ]);
   const usable = calendars.rows.filter((c) => c.writable);
   const chosen = usable.find((c) => c.id === settings.default_calendar) ?? usable[0];
-  res.json({ calendars: calendars.rows, settings: { ...settings, default_calendar: chosen?.id ?? null } });
+  res.json({ calendars: calendars.rows, lists: own, settings: { ...settings, default_calendar: chosen?.id ?? null } });
 });
 router.patch('/settings', async (req, res) => {
   await writeSettings(req.db, req.body);
@@ -109,7 +113,8 @@ router.get('/events', async (req, res) => {
 });
 router.get('/search', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
-  res.json(await search(req.db, q));
+  const [events, tasks] = await Promise.all([search(req.db, q), searchTasks(req.db, q)]);
+  res.json({ events, tasks });
 });
 router.post('/events', async (req, res) => {
   const b = { notes: null, location: null, rule: null, color: null, busy: true, reminders: null, ...newEvent.parse(req.body) };
@@ -133,6 +138,6 @@ router.delete('/events/:id', async (req, res) => {
 });
 router.post('/undo', async (req, res) => {
   await takeBack(req.db, z.object({ undo: z.string() }).parse(req.body).undo);
-  tell(req.db, { events: true });
+  tell(req.db, { meta: true, events: true });
   res.json({ ok: true });
 });

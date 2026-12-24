@@ -1,4 +1,4 @@
-import { dayAt, monthLength, weekday, ymd } from './days.ts';
+import { dateOf, dayAt, dayOf, monthLength, weekday, ymd } from './days.ts';
 
 /** Repeat rules in the iCalendar form that Google Calendar uses, such as FREQ=WEEKLY;BYDAY=MO,FR. */
 export const CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -167,4 +167,27 @@ export function moveRule(r: Rule, from: number, to: number): Rule {
     byMonthDay: r.byMonthDay.includes(a.d) ? swap(r.byMonthDay, a.d, b.d) : r.byMonthDay.length === 1 && a.d === monthLength(a.y, a.m) + 1 + r.byMonthDay[0] && left ? [b.d] : r.byMonthDay,
     byMonth: r.freq === 'YEARLY' ? swap(r.byMonth, a.m + 1, b.m + 1) : r.byMonth,
   };
+}
+
+/* ---------- tasks: ticking one off brings the next one ---------- */
+
+/** "Every week" from a Friday becomes "every Friday", so that putting one off does not move the ones after it. */
+export function pinRule(text: string, due: string): string {
+  const r = parseRule(text), day = dayOf(due), { m, d } = ymd(day);
+  if (!r || r.byDay.length || r.byMonthDay.length || r.byYearDay.length || r.byWeekNo.length) return text;
+  if (r.freq === 'WEEKLY') r.byDay = [{ nth: 0, day: weekday(day) }];
+  if (r.freq === 'MONTHLY' || r.freq === 'YEARLY') r.byMonthDay = [d];
+  if (r.freq === 'YEARLY' && !r.byMonth.length) r.byMonth = [m + 1];
+  return formatRule(r);
+}
+/** The day and rule of the next one, always after today. Null when this was the last. */
+export function nextDue(text: string, due: string, today: string): { due: string; rule: string } | null {
+  const r = parseRule(text);
+  if (!r) return null;
+  const start = dayOf(due), after = Math.max(start, dayOf(today)) + 1, endless = { ...r, count: null };
+  // Far enough for 29 February, and for rules that rarely fit.
+  const next = [40, 800, 366 * 30].map((n) => ruleDays(endless, start, after, after + n)[0]).find((d) => d !== undefined);
+  if (next === undefined || (r.until && dateOf(next).replaceAll('-', '') > r.until.slice(0, 8))) return null;
+  const left = r.count && r.count - ruleDays(endless, start, start, next - 1).length;
+  return left !== null && left < 1 ? null : { due: dateOf(next), rule: formatRule({ ...r, count: left }) };
 }

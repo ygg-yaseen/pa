@@ -1,9 +1,8 @@
 import type { Pool, PoolClient } from 'pg';
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
-import { token } from '../../crypto.ts';
-import { transaction } from '../../db.ts';
 import { HttpError } from '../../http.ts';
 import { align, forReading, forStoring, keyOf, lastEnd, moveSeries, occurrences, repeats, type Series, splitSeries, startOf, type When } from './series.ts';
+import { undoable } from './undo.ts';
 import { instant } from './zone.ts';
 
 export type Content = { title: string; notes: string | null; location: string | null; color: number | null; busy: boolean; reminders: number[] | null };
@@ -202,43 +201,6 @@ async function remove(c: PoolClient, id: number, origin: string | null, scope: S
   return [await insert(c, { calendar_id: master.calendar_id, series_id: id, origin, cancelled: true, ...contentOf(master), ...timing(once(seen)) })];
 }
 
-/* ---------- undo ---------- */
-
-type Undo = { db: Pool; before: Row[]; created: number[]; after: string; expires: number };
-const undos = new Map<string, Undo>();
-export const UNDO_SECONDS = 30;
-
-/** Changes whenever somebody touches one of these events again. */
-const stateOf = async (c: PoolClient, ids: number[]) =>
-  (await c.query(`select string_agg(id || ':' || version, ',' order by id) s from pl_event where id = any($1) or series_id = any($1)`, [ids])).rows[0].s as string;
-
-/** Runs a change and keeps what is needed to take it back. */
-async function undoable(db: Pool, id: number | null, run: (c: PoolClient) => Promise<number[]>) {
-  const made = await transaction(db, async (c) => {
-    const before = id === null ? [] : (await c.query<Row>('select * from pl_event where (id=$1 or series_id=$1) and deleted_at is null for update', [id])).rows;
-    const created = await run(c);
-    return { before, created, after: await stateOf(c, [...before.map((r) => r.id), ...created]) };
-  });
-  for (const [k, u] of undos) if (u.expires < Date.now()) undos.delete(k);
-  const undo = token(16);
-  undos.set(undo, { db, ...made, expires: Date.now() + UNDO_SECONDS * 1000 });
-  return { undo, id: id ?? made.created[0] };
-}
-export async function takeBack(db: Pool, key: string) {
-  const u = undos.get(key);
-  if (!u || u.db !== db || u.expires < Date.now()) throw new HttpError(410, 'It is too late to undo this');
-  undos.delete(key);
-  await transaction(db, async (c) => {
-    if (await stateOf(c, [...u.before.map((r) => r.id), ...u.created]) !== u.after) throw new HttpError(409, 'This has changed since, so it cannot be undone');
-    await c.query('delete from pl_event where id = any($1)', [u.created]);
-    // Take the planned starts out of the way first: two of them may have changed places.
-    await c.query(`update pl_event set origin='moving ' || id where id = any($1) and series_id is not null`, [u.before.map((r) => r.id)]);
-    for (const r of u.before) await save(c, r.id, { calendar_id: r.calendar_id, origin: r.origin, cancelled: r.cancelled, deleted_at: null, ...contentOf(r), ...timing(seriesOf(r)) });
-  });
-}
-
-export const createEvent = (db: Pool, input: Input) => undoable(db, null, async (c) => [await create(c, input)]);
-export const changeEvent = (db: Pool, id: number, origin: string | null, scope: Scope, input: Partial<Input>) => undoable(db, id, (c) => change(c, id, origin, scope, input));
-export const removeEvent = (db: Pool, id: number, origin: string | null, scope: Scope) => undoable(db, id, (c) => remove(c, id, origin, scope));
-/** Empties the bin, once nothing in it can be undone any more. */
-export const sweep = (db: Pool) => db.query(`delete from pl_event where deleted_at < now() - $1 * interval '1 second'`, [UNDO_SECONDS * 2]);
+export const createEvent = (db: Pool, input: Input) => undoable(db, 'event', null, async (c) => [await create(c, input)]);
+export const changeEvent = (db: Pool, id: number, origin: string | null, scope: Scope, input: Partial<Input>) => undoable(db, 'event', id, (c) => change(c, id, origin, scope, input));
+export const removeEvent = (db: Pool, id: number, origin: string | null, scope: Scope) => undoable(db, 'event', id, (c) => remove(c, id, origin, scope));
