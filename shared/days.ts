@@ -2,6 +2,8 @@
 export const DAY = 86_400_000;
 export const dayOf = (date: string) => Date.parse(`${date}T00:00:00Z`) / DAY;
 export const dateOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+/** Whether there is such a day, written like 2026-12-25. */
+export const isDate = (date: string) => { const d = dayOf(date); return Number.isFinite(d) && dateOf(d) === date; };
 /** 0 is Sunday. */
 export const weekday = (day: number) => (((day + 4) % 7) + 7) % 7;
 /** Months are counted from 0. */

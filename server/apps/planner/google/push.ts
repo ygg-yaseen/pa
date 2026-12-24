@@ -30,13 +30,14 @@ export async function push(db: Pool, google: Google, say: (left: number) => void
         if (wait === null) sent++; else next = Math.min(next ?? Infinity, wait);
         break;
       } catch (e) {
-        if (endsRound(e)) throw e;
-        const { problem, message } = e as GoogleError;
-        if (problem === 'stale' && turn < 4) continue; // it has been read again: try with what is there now
-        // Google does not want this one. Say so, and go on with the others.
+        const known = e instanceof GoogleError;
+        if (known && endsRound(e)) throw e;
+        if (turn < (known ? (e.problem === 'stale' ? 4 : 0) : 1)) continue; // stale: it has been read again, so try with what is there now
+        if (!known) console.error(`google: could not send event ${family}:`, e);
+        // Google does not want this one, or PA stumbles over it. Say so, and go on with the others.
         await db.query(`update pl_event set google_error=$2, sent=version + case when deleted_at is null or google_base is null then 0 else 1 end,
           version=version + case when deleted_at is null or google_base is null then 0 else 1 end, deleted_at=case when google_base is null then deleted_at end
-          where (id=$1 or series_id=$1) and version is distinct from sent`, [family, message]); // what Google would not delete is still there
+          where (id=$1 or series_id=$1) and version is distinct from sent`, [family, known ? e.message : 'PA could not send this change']); // what Google would not delete is still there
         sent++;
         break;
       }

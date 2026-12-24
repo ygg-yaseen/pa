@@ -63,20 +63,20 @@ export async function listCalendars(google: Google): Promise<GCalendar[]> {
 
 /* ---------- events ---------- */
 
+/** Where you work is not an event, and neither is something without a time. */
+const wanted = (g: GEvent) => g.eventType !== 'workingLocation' && (g.status === 'cancelled' || Number.isFinite(Date.parse(g.start?.date ?? g.start?.dateTime ?? '')));
 type Page = { items?: GEvent[]; nextPageToken?: string; nextSyncToken?: string };
 async function listEvents(google: Google, calendar: string, query: Record<string, string | boolean | undefined>): Promise<{ items: GEvent[]; token: string | null }> {
   const items = new Map<string, GEvent>();
   for (let pageToken: string | undefined; ;) {
     const page = await google.get<Page>(pathOf(calendar), { maxResults: 2500, ...query, pageToken });
-    for (const g of page.items ?? []) items.set(g.id, g);
+    for (const g of page.items ?? []) if (wanted(g)) items.set(g.id, g);
     if (!page.nextPageToken) return { items: [...items.values()], token: page.nextSyncToken ?? null };
     pageToken = page.nextPageToken;
   }
 }
 /** A series with all its changed occurrences, as they are in Google now. */
 export const wholeSeries = async (google: Google, calendar: string, uid: string) => (await listEvents(google, calendar, { iCalUID: uid, showDeleted: true })).items;
-/** Where you work is not an event. */
-const wanted = (g: GEvent) => g.eventType !== 'workingLocation';
 
 /** Fetches what is new in one calendar and takes it over. Says whether anything changed. */
 export async function pull(db: Pool, google: Google, cal: Linked): Promise<boolean> {
@@ -105,7 +105,7 @@ export async function pull(db: Pool, google: Google, cal: Linked): Promise<boole
   return transaction(db, async (c) => {
     // Somebody may have switched this calendar off in the meantime.
     if (!(await c.query('select 1 from pl_calendar where id=$1 and google_id=$2 for update', [cal.id, cal.google_id])).rowCount) return false;
-    const { changed, held } = await take(c, cal, items.filter(wanted), whole, series);
+    const { changed, held } = await take(c, cal, items, whole, series);
     await c.query('update pl_calendar set sync_token=$2, synced_at=now() where id=$1', [cal.id, held ? cal.sync_token : token]);
     return changed;
   });
@@ -115,7 +115,7 @@ const dirty = (r: Row) => r.version !== r.sent;
 /** What PA sent without hearing back, by Google's id. When Google turns out to have it, nobody else has changed anything. */
 export const unheard = new Map<string, Shared>();
 /** Whether a series comes by at this time. */
-export const on = (s: Series, origin: string) => repeats(s) && keyOf(s.allDay, startOf(origin)) === origin && occurrences(s, startOf(origin), startOf(origin) + 1).includes(startOf(origin));
+export const on = (s: Series, origin: string) => { const at = startOf(origin); return repeats(s) && Number.isFinite(at) && keyOf(s.allDay, at) === origin && occurrences(s, at, at + 1).includes(at); };
 /** For a record that Google has no part in any more */
 export const NOTHING = { google_id: null, google_home: null, google_etag: null, google_base: null };
 const nothing = Object.keys(NOTHING).map((k) => `${k}=null`).join(', ');
@@ -155,29 +155,37 @@ export async function take(c: PoolClient, cal: Linked, items: GEvent[], whole = 
     Object.assign(row, columns.content, timing(columns.series), { google_base: there, deleted_at: null, version: row.version + (news ? 1 : 0) });
   };
 
-  for (const g of items.filter((x) => !x.recurringEventId)) {
+  /** One that PA stumbles over is left out, so that all the others still arrive. */
+  const each = async (list: GEvent[], run: (g: GEvent) => Promise<void>) => {
+    for (const g of list) {
+      await c.query('savepoint one');
+      try { await run(g); } catch (e) { await c.query('rollback to savepoint one'); console.error(`google: left out event ${g.id}:`, e); }
+      await c.query('release savepoint one');
+    }
+  };
+  const known = (g: GEvent) => g.status !== 'cancelled' && Boolean(g.etag) && byId.get(g.id)?.google_etag === g.etag;
+
+  await each(items.filter((x) => !x.recurringEventId && !known(x)), async (g) => {
     const row = byId.get(g.id);
-    if (g.status === 'cancelled') { if (row) { await bury(c, row); await buryKids(c, row.id); row.deleted_at = new Date(); changed = true; } continue; }
-    if (row && row.google_etag === g.etag && g.etag) continue;
-    await write(g, row, fromGoogle(g, cal.zone));
-  }
-  for (const g of items.filter((x) => x.recurringEventId)) {
+    if (g.status !== 'cancelled') await write(g, row, fromGoogle(g, cal.zone));
+    else if (row) { await bury(c, row); await buryKids(c, row.id); row.deleted_at = new Date(); changed = true; }
+  });
+  await each(items.filter((x) => x.recurringEventId && !gone.has(x.recurringEventId)), async (g) => {
     const master = byId.get(g.recurringEventId!), row = byId.get(g.id);
-    if (gone.has(g.recurringEventId!)) continue;
     if (!master || master.series_id !== null) { // somebody shared a single occurrence of theirs
       if (g.status === 'cancelled') { if (row && row.deleted_at === null) { await bury(c, row); changed = true; } } else if (row?.google_etag !== g.etag) await write(g, row, fromGoogle(g, cal.zone));
-      continue;
+      return;
     }
-    if (master.deleted_at !== null) { held ||= dirty(master); continue; }
-    if (!g.originalStartTime) continue;
+    if (master.deleted_at !== null) { held ||= dirty(master); return; }
+    if (!g.originalStartTime) return;
     const origin = originOf(g.originalStartTime), planned = plannedAt(master.google_base ?? sharedOf(master), origin), known = row ?? byOrigin.get(`${master.id} ${origin}`);
-    if (known && known.google_etag === g.etag && g.etag) continue;
+    if (known && known.google_etag === g.etag && g.etag) return;
     const there = occurrenceOf(g, cal.zone, planned);
     // When the series was moved here since, its occurrences have moved along. They stay where they are now.
     const moved = known?.google_base?.origin && known.origin !== known.google_base.origin && dirty(known);
     if (known && known.origin !== origin && !moved) { const other = byOrigin.get(`${master.id} ${origin}`); if (other && other.id !== known.id) await bury(c, other); }
     await write(g, known, there, { series_id: master.id, origin: moved ? known.origin : origin }, planned, origin);
-  }
+  });
 
   // Changed here, but the series no longer comes by at that time.
   for (const m of rows.filter((r) => r.series_id === null && r.deleted_at === null)) {

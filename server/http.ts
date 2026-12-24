@@ -7,6 +7,9 @@ export class HttpError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
+/** For JSON.parse: PostgreSQL stores neither the character 0 nor half of an emoji, which pasted text may hold. */
+export const storable = (_key: string, v: unknown) => (typeof v === 'string' && /[\0\ud800-\udfff]/.test(v) ? v.replaceAll('\0', '').toWellFormed() : v);
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express { interface Request { session: Session; db: Pool } }

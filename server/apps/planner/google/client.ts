@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import { config } from '../../../config.ts';
 import { openHere, sealHere } from '../../../crypto.ts';
-import { HttpError } from '../../../http.ts';
+import { HttpError, storable } from '../../../http.ts';
 
 /** Talks to Google: signing in, and asking the Calendar API politely. */
 const fake = config.googleUrl;
@@ -119,7 +119,7 @@ export function connect(client: Client, refresh: string, stop?: AbortSignal, pas
         method, body: body === undefined ? undefined : JSON.stringify(body),
         headers: { authorization: `Bearer ${access}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(etag ? { 'if-match': etag } : {}) },
       }, stop);
-      if (r.ok) return (r.status === 204 ? undefined : await r.json().catch(() => { throw new GoogleError('offline', 'Google cannot be reached'); })) as T;
+      if (r.ok) return (r.status === 204 ? undefined : await r.text().then((t) => JSON.parse(t, storable)).catch(() => { throw new GoogleError('offline', 'Google cannot be reached'); })) as T;
       const said = (await r.json().catch(() => ({})))?.error ?? {}, reason: string = said.errors?.[0]?.reason ?? said.details?.find?.((d: { reason?: string }) => d.reason)?.reason ?? '';
       if (r.status === 401 && !renewed) { renewed = true; until = 0; continue; }
       if (r.status === 401) throw new GoogleError('signed_out', 'Google asks you to sign in again');

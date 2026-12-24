@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { ZodError } from 'zod';
 import { config } from './config.ts';
-import { HttpError, requireHeader } from './http.ts';
+import { HttpError, requireHeader, storable } from './http.ts';
 import { apps } from './apps/registry.ts';
 import { api } from './routes.ts';
 
@@ -25,7 +25,7 @@ export function createApp() {
   });
 
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); },
-    requireHeader, express.json({ limit: '2mb' }), api,
+    requireHeader, express.json({ limit: '2mb', reviver: storable }), api,
     () => { throw new HttpError(404, 'Not found'); });
 
   for (const a of apps) if (a.outside) app.use(a.outside);

@@ -1,6 +1,6 @@
 import { DAY, dateOf, dayOf } from '../../../shared/days.ts';
 import { firstDay, formatRule, moveRule, parseRule, type Rule, ruleDays } from '../../../shared/repeat.ts';
-import { instant, wall } from './zone.ts';
+import { instant, isZone, wall } from './zone.ts';
 
 /** When an event is. All-day events run from midnight to midnight in UTC, whatever the reader's time zone. */
 export type When = { allDay: boolean; start: number; end: number; zone: string };
@@ -56,19 +56,22 @@ function readLine(line: string, w: When): Line {
   const [head, body = ''] = line.split(/:(.*)/s);
   const [kind, ...params] = head.toUpperCase().split(';');
   if (kind === 'RRULE' || kind === 'EXRULE') return { kind, at: [], days: [], text: body };
-  const named = /TZID=([^;:]+)/i.exec(head)?.[1];
-  const values = body.split(',').map((v) => v.split('/')[0].trim());
-  const whole = params.includes('VALUE=DATE') || values.every((v) => v.length === 8);
+  const named = /TZID=([^;:]+)/i.exec(head)?.[1], zone = named && isZone(named) ? named : w.zone;
+  const values = body.split(',').map((v) => v.split('/')[0].trim()).filter((v) => Number.isFinite(readStamp(v, 'UTC')));
+  const whole = params.includes('VALUE=DATE') || (values.length > 0 && values.every((v) => v.length === 8));
   if (whole && !w.allDay) return { kind, at: [], days: values.map((v) => readStamp(v, 'UTC') / DAY), text: body };
-  return { kind, at: values.map((v) => readStamp(w.allDay ? v.slice(0, 8) : v, w.allDay ? 'UTC' : named ?? w.zone)), days: [], text: body };
+  return { kind, at: values.map((v) => readStamp(w.allDay ? v.slice(0, 8) : v, w.allDay ? 'UTC' : zone)), days: [], text: body };
 }
 const writeDates = (kind: string, w: When, at: number[]) => (w.allDay ? `${kind};VALUE=DATE:${at.map((a) => compact(a).slice(0, 8)).join(',')}` : `${kind}:${at.map(compact).join(',')}`);
+
+/** How far back to look for one that is still going on. Nothing that repeats takes this long. */
+const LONGEST = 1000 * DAY;
 
 /** The planned starts of a series that touch the time between `from` and `to`. */
 export function occurrences(s: Series, from: number, to: number): number[] {
   if (!(from <= to)) return []; // also when one of them is not a time at all
   const length = s.end - s.start, first = dayIn(s), clock = clockIn(s);
-  const lo = Math.floor((from - length) / DAY) - 1, hi = Math.floor(to / DAY) + 1;
+  const lo = Math.floor((from - Math.min(length, LONGEST)) / DAY) - 1, hi = Math.floor(to / DAY) + 1;
   const lines = s.dates.map((l) => readLine(l, s));
   const run = (text: string) => {
     const rule = parseRule(text);
@@ -127,9 +130,9 @@ export function moveSeries(s: Series, seen: When, next: When): { series: Series;
   const when: When = { ...shape, start, end: start + length };
   const oldDay = (at: number) => Math.floor(wall(at, zoneOf(s)) / DAY);
   const follow = (at: number) => { const d = oldDay(at); return place(several && (d - from) % 7 !== 0 ? d : d + days); };
-  const dates = s.dates.map((text) => {
-    const l = readLine(text, s);
-    return l.kind.endsWith('RULE') ? text : writeDates(l.kind, when, [...l.at.map(follow), ...l.days.map((d) => follow(moment(s, d, clockIn(s))))]);
+  const dates = s.dates.flatMap((text) => {
+    const l = readLine(text, s), at = [...l.at.map(follow), ...l.days.map((d) => follow(moment(s, d, clockIn(s))))];
+    return l.kind.endsWith('RULE') ? [text] : at.length ? [writeDates(l.kind, when, at)] : [];
   });
   const text = moved && (moved.until ? withUntil(moved, when, untilDay(rule!, s) + (several ? 0 : days)) : formatRule(moved));
   return { series: align({ ...when, rule: s.rule === null ? null : text ?? s.rule, dates }), follow };

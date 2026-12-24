@@ -86,7 +86,7 @@ export function infoOf(g: GEvent): Info {
     uid: g.iCalUID, link: g.htmlLink, answer: me?.responseStatus,
     call: [g.conferenceData?.entryPoints?.find((p) => p.entryPointType === 'video')?.uri, g.hangoutLink].find((u) => /^https?:\/\//.test(u ?? '')), // others write this, so nothing but a web address is let in
     // Somebody else's event, or one that Google makes itself, such as a birthday.
-    locked: g.locked || (g.eventType ?? 'default') !== 'default' || (g.organizer !== undefined && !g.organizer.self && !g.guestsCanModify) || undefined,
+    locked: g.locked || (g.eventType ?? 'default') !== 'default' || (g.organizer && !g.organizer.self && !g.guestsCanModify) || undefined,
     guests: guests.length ? guests.slice(0, 100).map((a) => ({ name: a.displayName || a.email!, email: a.email!, answer: a.responseStatus ?? 'needsAction', ...(a.self ? { me: true as const } : {}), ...(a.organizer ? { host: true as const } : {}) })) : undefined,
     emails: g.reminders?.overrides?.some((o) => o.method === 'email') ? g.reminders.overrides.filter((o) => o.method === 'email').map((o) => o.minutes) : undefined,
   };

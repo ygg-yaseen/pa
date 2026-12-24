@@ -50,7 +50,7 @@ test('starting late gives the same days, and the first day always counts', () =>
 });
 
 test('rules are read strictly and written back the same', () => {
-  for (const bad of ['', 'FREQ=HOURLY', 'FREQ=DAILY;INTERVAL=0', 'FREQ=WEEKLY;BYDAY=XX', 'FREQ=MONTHLY;BYMONTHDAY=32', 'FREQ=DAILY;UNTIL=soon', 'FREQ=DAILY;BYHOUR=9,17']) assert.equal(parseRule(bad), null, bad);
+  for (const bad of ['', 'FREQ=HOURLY', 'FREQ=DAILY;INTERVAL=0', 'FREQ=WEEKLY;BYDAY=XX', 'FREQ=MONTHLY;BYMONTHDAY=32', 'FREQ=DAILY;UNTIL=soon', 'FREQ=DAILY;UNTIL=20269999', 'FREQ=DAILY;UNTIL=20260230T100000Z', 'FREQ=DAILY;BYHOUR=9,17']) assert.equal(parseRule(bad), null, bad);
   for (const same of ['FREQ=DAILY', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;UNTIL=20270101', 'FREQ=MONTHLY;BYDAY=-1FR;COUNT=4', 'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=25;WKST=SU']) assert.equal(formatRule(parseRule(`RRULE:${same}`)!), same);
 });
 

@@ -311,6 +311,52 @@ test('a calendar that is only in PA stays here, and can move to Google', async (
   await agree();
 });
 
+test('an event that makes no sense does not hold up the others', async () => {
+  const at = (h: string): [string, string] => [`2026-12-29T${h}:00:00+05:30`, `2026-12-29T${h}:30:00+05:30`], there = google.calendars.get(ME)!.events;
+  const lost = gTimed('Without a time', ...at('06')), endless = gTimed('Impossible end', ...at('07'));
+  const odd = gTimed('Zero\0 and half \ud83d', ...at('08'), { description: 'a\0b', attendees: [{ email: 'x@example.com', displayName: 'Half \udc00' }] });
+  Object.assign(there.get(lost.id)!, { start: {}, end: {} });
+  Object.assign(there.get(endless.id)!, { recurrence: ['RRULE:FREQ=DAILY;UNTIL=20269999', 'EXDATE;TZID=Nowhere Standard Time:20261229T090000', 'RDATE:soon'] });
+  const last = gTimed('After them', ...at('09'));
+  assert.equal((await sync()).problem, null);
+  const day = (await events('2026-12-29', '2026-12-29')).filter((e: any) => /Without|Impossible|Zero|After/.test(e.title));
+  assert.deepEqual(day.map((e: any) => [e.title, e.notes]), [['Impossible end', null], ['Zero and half \ufffd', 'ab'], ['After them', null]]);
+  assert.equal(day[1].google.guests[0].name, 'Half \ufffd');
+
+  // The same from the other side
+  await add('Sent\0 from here', { ...timed('2026-12-29T10:00:00+05:30', '2026-12-29T10:30:00+05:30'), notes: 'half \udc00' });
+  await settle();
+  assert.equal(inGoogle('Sent from here')[0].description, 'half \ufffd');
+  for (const g of [lost, endless, odd, last]) remove(ME, g.id);
+  await sync();
+  await agree();
+});
+
+test('one event that PA stumbles over is left out, in both directions', async (t) => {
+  const said = t.mock.method(console, 'error', () => {}), there = google.calendars.get(ME)!.events, weekly = { recurrence: ['RRULE:FREQ=WEEKLY;COUNT=2'] };
+  const choir = gTimed('Choir', '2026-12-29T11:00:00+05:30', '2026-12-29T12:00:00+05:30', weekly), changed = `${choir.id}_20270105T053000Z`;
+  patch(ME, changed, { summary: 'Choir at Maya\'s' });
+  const planned = there.get(changed)!.originalStartTime;
+  there.get(changed)!.originalStartTime = {}; // Which day is this?
+  const after = gTimed('After the choir', '2026-12-29T12:00:00+05:30', '2026-12-29T13:00:00+05:30');
+  assert.equal((await sync()).problem, null);
+  assert.deepEqual([(await named('Choir')).length, (await named('After the choir')).length, said.mock.callCount()], [2, 1, 1]);
+  there.get(changed)!.originalStartTime = planned;
+  remove(ME, choir.id); remove(ME, after.id);
+
+  const id = await add('Rowing', { ...timed('2026-12-29T14:00:00+05:30', '2026-12-29T15:00:00+05:30'), rule: 'FREQ=WEEKLY;COUNT=2' });
+  await ok('PATCH', `${P}/events/${id}`, { origin: '2027-01-05T08:30:00Z', scope: 'one', title: 'Rowing far' });
+  await q(`update pl_event set origin='some day' where series_id=$1`, [id]);
+  await add('After rowing', timed('2026-12-29T15:00:00+05:30', '2026-12-29T16:00:00+05:30'));
+  const s = await sync();
+  assert.deepEqual([s.problem, s.waiting, s.refused.map((r: any) => [r.event, r.message]), inGoogle('After rowing').length], [null, 0, [[id, 'PA could not send this change']], 1]);
+  assert.deepEqual([(await sync()).problem, (await named('Rowing')).length], [null, 2]);
+  await q('delete from pl_event where id=$1', [id]);
+  remove(ME, inGoogle('Rowing')[0].id);
+  await sync();
+  await agree();
+});
+
 test('signing in again goes on where it stopped; another account is not mixed in', async () => {
   google.signedOut = true; expirePasses();
   assert.equal((await sync()).problem, 'signed_out');

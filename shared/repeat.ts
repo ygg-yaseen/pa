@@ -1,4 +1,4 @@
-import { dateOf, dayAt, dayOf, monthLength, weekday, ymd } from './days.ts';
+import { dateOf, dayAt, dayOf, isDate, monthLength, weekday, ymd } from './days.ts';
 
 /** Repeat rules in the iCalendar form that Google Calendar uses, such as FREQ=WEEKLY;BYDAY=MO,FR. */
 export const CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -28,7 +28,7 @@ export function parseRule(text: string): Rule | null {
       if (!Number.isInteger(n) || n < 1 || n > 100_000) return null;
       rule[key === 'COUNT' ? 'count' : 'interval'] = n;
     } else if (key === 'UNTIL') {
-      if (!/^\d{8}(T\d{6}Z?)?$/.test(value)) return null;
+      if (!/^\d{8}(T([01]\d|2[0-3])([0-5]\d){2}Z?)?$/.test(value) || !isDate(value.replace(/^(\d{4})(\d\d)(\d\d).*/, '$1-$2-$3'))) return null;
       rule.until = value;
     } else if (key === 'WKST') {
       if (!CODES.includes(value)) return null;
