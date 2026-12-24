@@ -7,6 +7,7 @@ import { googleRouter, keepOne } from './google-routes.ts';
 import { between, changeEvent, createEvent, mayWrite, removeEvent, search } from './events.ts';
 import { habitRouter } from './habits.ts';
 import { listen, tell } from './live.ts';
+import { noteRouter, searchNotes } from './notes.ts';
 import { reminders } from './reminders.ts';
 import type { When } from './series.ts';
 import { readSettings, writeSettings } from './settings.ts';
@@ -16,7 +17,7 @@ import { sweep, takeBack } from './undo.ts';
 import { isZone } from './zone.ts';
 
 export const router = Router();
-router.use(taskRouter, habitRouter, googleRouter);
+router.use(taskRouter, habitRouter, noteRouter, googleRouter);
 
 const text = (max: number) => z.string().trim().max(max, 'That text is too long').nullable().transform((v) => v || null);
 const zone = z.string().max(64).refine(isZone, 'Unknown time zone');
@@ -131,8 +132,8 @@ router.get('/events', async (req, res) => {
 });
 router.get('/search', async (req, res) => {
   const { q } = z.object({ q: z.string().trim().min(1).max(100) }).parse(req.query);
-  const [events, tasks] = await Promise.all([search(req.db, q), searchTasks(req.db, q)]);
-  res.json({ events, tasks });
+  const [events, tasks, notes] = await Promise.all([search(req.db, q), searchTasks(req.db, q), searchNotes(req.db, q)]);
+  res.json({ events, tasks, notes });
 });
 router.post('/events', async (req, res) => {
   const b = { notes: null, location: null, rule: null, color: null, busy: true, reminders: null, ...newEvent.parse(req.body) };

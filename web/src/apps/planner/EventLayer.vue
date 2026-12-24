@@ -40,6 +40,6 @@ function find(i: Item) {
   <EventDialog v-if="editing" v-bind="editing" @close="editing = null" />
   <ScopeDialog v-if="question" :verb="question.verb" :choices="question.choices" @answer="question.answer" />
   <TaskForm v-if="taskForm" v-bind="taskForm" @close="taskForm = null" />
-  <SearchDialog v-if="searching" @close="searching = false" @event="find" @task="(task) => { searching = false; taskForm = { task }; }" />
+  <SearchDialog v-if="searching" @close="searching = false" @event="find" @task="(task) => { searching = false; taskForm = { task }; }" @note="(date) => { searching = false; void router.push({ path: '/planner/today', query: { date }, hash: '#note' }); }" />
   <div v-if="carried" class="pointer-events-none fixed z-50 max-w-56 truncate rounded-4 bg-surface-gray-10 px-2 py-1 text-sm-medium text-ink-base shadow-lg" :style="{ left: `${carried.x + 12}px`, top: `${carried.y + 10}px` }">{{ carried.task.title }}</div>
 </template>

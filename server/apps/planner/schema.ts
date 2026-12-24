@@ -107,4 +107,7 @@ export const migrations: Migration[] = [
      created_at timestamptz not null default now(),
      check ((days is null) <> (times is null)));
    create table pl_habit_day (habit_id int references pl_habit on delete cascade, day date, primary key (habit_id, day));`,
+
+  // 5: a note for each day
+  `create table pl_note (day date primary key, text text not null, changed_at timestamptz not null default now());`,
 ];

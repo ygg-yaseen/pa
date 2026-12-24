@@ -7,6 +7,7 @@ import PageState from '../../components/PageState.vue';
 import { useQuery } from '../../query.ts';
 import { isMobile, isNarrow, slim } from '../../session.ts';
 import AgendaRow from './AgendaRow.vue';
+import DayNote from './DayNote.vue';
 import { dateOf, dayOf, momentOn, nearText, say, todayDay, ymd } from './dates.ts';
 import { useEntries } from './entries.ts';
 import HabitStrip from './HabitStrip.vue';
@@ -82,6 +83,7 @@ key('ArrowLeft', 'The day before', () => go(day.value - 1)); key('ArrowRight', '
           <Button variant="ghost" :icon-left="more ? 'lucide-chevron-down' : 'lucide-chevron-right'" :label="`${count(waiting.length, 'task')} without a day`" :aria-expanded="more" @click="more = !more" />
           <TaskGroup v-if="more" class="mt-1" :tasks="waiting" />
         </section>
+        <DayNote :key="day" :day="day" />
       </div>
     </div>
     <aside v-if="!isNarrow" class="flex w-[24rem] shrink-0 flex-col border-s border-outline-gray-1 pb-4 pe-3 ps-2 pt-3 xl:w-[28rem]" aria-label="Schedule"><TimeGrid :first="day" :days="1" :entries="hours" /></aside>

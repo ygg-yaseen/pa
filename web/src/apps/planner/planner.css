@@ -76,3 +76,6 @@
 .pl-chip .pl-habit > span { @apply size-3; }
 @media (hover: hover) { .pl-chip:hover { background: color-mix(in srgb, var(--hex) 8%, var(--surface-base)); } }
 .pl-chip.done { background: color-mix(in srgb, var(--hex) 14%, var(--surface-base)); border-color: transparent; }
+
+/* A note grows with its text. */
+.pl-note { field-sizing: content; min-height: 6.5rem; }
