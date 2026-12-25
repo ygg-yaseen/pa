@@ -1,6 +1,7 @@
 """Reading pasted rows and workbooks."""
 
 import re
+import time
 import zipfile
 from datetime import datetime
 from io import BytesIO
@@ -98,3 +99,29 @@ def test_files_that_are_something_else():
         with pytest.raises(Problem) as e:
             parse_workbook(data)
         assert said in e.value.detail
+
+
+@pytest.mark.parametrize('cell', ['+' + ' ' * 490_000 + 'x', 'emi ' * 120_000, 'A,' * 240_000, '1,111' * 90_000])
+def test_text_made_to_be_slow_is_not(cell):
+    since = time.monotonic()
+    parse_text(f'25/12/2026\tSHOP\t{cell}\t5.00')
+    formula = f'SUM({",".join(["A1:ZZ99999"] * 700)},A{"9" * 5000})'
+    parse_workbook(workbook({formula: 5}, A1='Date', B1='Merchant', C1='Amount', A2='a' + ' ' * 30_000 + 'b', A4='May', A5=datetime(2026, 5, 3), B5=cell[:32_000].strip('+'), C5=5, D5=f'={formula}'))
+    assert time.monotonic() - since < 5
+
+
+def test_a_workbook_cannot_bring_in_a_file_of_this_computer(tmp_path):
+    secret = tmp_path / 'secret.txt'
+    secret.write_text('SECRET')
+    bad = BytesIO()
+    with zipfile.ZipFile(BytesIO(workbook(A1='Date', B1='Merchant', C1='Amount', A2='Alpha', A4='May', A5=datetime(2026, 5, 3), B5='SHOP', C5=5))) as good, zipfile.ZipFile(bad, 'w') as z:
+        for part in good.infolist():
+            text = good.read(part).decode()
+            if part.filename == 'xl/sharedStrings.xml':
+                assert 'SHOP' in text
+                text = f'<!DOCTYPE s [<!ENTITY x SYSTEM "{secret.as_uri()}">]>' + text.replace('SHOP', 'a&x;b').split('?>', 1)[-1]
+            z.writestr(part.filename, text)
+    try:
+        assert 'SECRET' not in str(parse_workbook(bad.getvalue()))
+    except Problem as e:
+        assert 'not a readable' in e.detail

@@ -9,6 +9,8 @@ from datetime import date, datetime, time
 from .categories import categorize, is_bank_category
 
 type Cell = str | int | float | datetime | time | None
+#: No bank writes more into a cell. The patterns below would take very long for a text that was made to be slow.
+LONGEST = 500
 
 MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
 
@@ -187,7 +189,7 @@ def parse_text(text: str) -> tuple[list[Row], list[str]]:
     """The rows that were pasted, and the lines that are none."""
     rows, skipped = [], []
     for cells in split_text(text):
-        if found := parse_row(cells):
+        if found := parse_row([cell[:LONGEST] for cell in cells]):
             rows.append(found[0])
         else:
             skipped.append(' '.join(cells).strip()[:120])

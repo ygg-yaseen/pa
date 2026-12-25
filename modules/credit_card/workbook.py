@@ -8,9 +8,10 @@ from io import BytesIO
 
 from base.web import MB, Problem
 
-from .parse import MONTHS, Cell, Row, parse_date, parse_row, settle, total
+from .parse import LONGEST, MONTHS, Cell, Row, parse_date, parse_row, settle, total
 
 LAST_ROW, LAST_COLUMN = 20_000, 200
+LONGEST_FORMULA = 8192  # in Excel too
 type Sheet = dict[tuple[int, int], Cell]
 
 
@@ -45,6 +46,8 @@ def _cells(data: bytes, formulas: bool) -> Sheet:
                 value = getattr(cell.value, 'text', cell.value)  # a formula for several cells at once is an object
                 if value is None or cell.data_type != 'f' if formulas else cell.data_type == 'e' or isinstance(value, bool):
                     continue
+                if isinstance(value, str):
+                    value = value[:LONGEST_FORMULA if formulas else LONGEST]
                 if isinstance(value, str | int | float | datetime | time):
                     found[cell.row, cell.column] = value
         return found
@@ -72,14 +75,11 @@ def _column(letters: str) -> int:
     return number
 
 
-def _cells_in(formula: str):
-    """Every cell a formula names, as (row, column)."""
-    for m in re.finditer(r'\$?([A-Z]{1,2})\$?(\d+)(?::\$?([A-Z]{1,2})\$?(\d+))?', formula):
-        left, top = _column(m[1]), int(m[2])
-        right, bottom = _column(m[3]) if m[3] else left, int(m[4]) if m[4] else top
-        for column in range(left, right + 1):
-            for row in range(top, min(bottom, top + 4999) + 1):
-                yield row, column
+def _areas(formula: str):
+    """The cells a formula names: from which row and column to which."""
+    for m in re.finditer(r'\$?([A-Z]{1,2})\$?(\d{1,7})(?::\$?([A-Z]{1,2})\$?(\d{1,7}))?', formula):
+        row, column = int(m[2]), _column(m[1])
+        yield row, column, int(m[4] or row), _column(m[3] or m[1])
 
 
 def parse_workbook(data: bytes) -> list[Statement]:
@@ -107,7 +107,7 @@ def parse_workbook(data: bytes) -> list[Statement]:
         parsed: list[tuple[str, list[Row], float | None]] = []
         for k, start in enumerate(starts):
             end = (starts[k + 1] if k + 1 < len(starts) else width + 2) - 2  # the column before the next card is spare
-            rows, places, included, sheet_total = [], [], set(), None
+            rows, places, areas, sheet_total = [], [], set(), None
             for r in range(first, end_row + 1):
                 found = parse_row([typed.get((r, c)) for c in range(start, end + 1)]) if parse_date(cells.get((r, start))) else None
                 if found:
@@ -123,16 +123,17 @@ def parse_workbook(data: bytes) -> list[Statement]:
                         continue
                     if (r, c) in formulas:
                         if value:
-                            included.update(_cells_in(formulas[r, c]))
+                            areas.update(_areas(formulas[r, c]))
                             sheet_total = value if c <= end else sheet_total
                     elif c <= end and (not found or c > places[-1][1] + 1):
                         sheet_total = value
             if not rows:
                 continue
             # The owner's total formula says which purchases belong to the bill.
-            if included & set(places):
-                for row, place in zip(rows, places, strict=True):
-                    if row.kind == 'debit' and place not in included:
+            included = [any(top <= r <= bottom and left <= c <= right for top, left, bottom, right in areas) for r, c in places]
+            if any(included):
+                for row, belongs in zip(rows, included, strict=True):
+                    if row.kind == 'debit' and not belongs:
                         row.counted = False
             settle(rows)
             parsed.append((str(cells[2, start]).strip(), rows, sheet_total))
