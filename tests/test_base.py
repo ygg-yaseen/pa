@@ -40,6 +40,12 @@ def test_tests_cannot_get_at_the_real_databases():
     assert 'Tests must not touch the real databases' in r.stderr
 
 
+def test_starting_many_times_at_once(fresh):
+    start = 'import asyncio; from base.db import init_control; asyncio.run(init_control())'
+    many = [subprocess.Popen([sys.executable, '-c', start], stderr=subprocess.PIPE, text=True) for _ in range(6)]
+    assert [p.communicate()[1] for p in many] == [''] * 6
+
+
 def test_every_database_belongs_to_one_person(fresh, people):
     # each database refuses the role of the other
     with psycopg.connect(config.admin_url) as c:

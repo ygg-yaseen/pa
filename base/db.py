@@ -146,19 +146,20 @@ control = _Control()
 async def init_control():
     name = sql.Identifier(config.control_db)
     async with _admin() as admin:
+        await admin.run('select pg_advisory_lock(7200)')  # if PA is started twice, one after the other. It ends with this connection
         if not await admin.one('select 1 from pg_database where datname=$1', config.control_db):
             await admin.run(sql.SQL('create database {} template template0').format(name))
         await admin.run(sql.SQL('revoke connect, temporary on database {} from public').format(name))
-    control.db = Database(make_conninfo(config.admin_url, dbname=config.control_db))
-    await control.run('''
-        create table if not exists setting (key text primary key, value text not null);
-        create table if not exists tenant (
-          name text primary key, db_name text not null unique, role_name text not null unique,
-          login text not null, secret text not null, created_at timestamptz not null default now());
-        create table if not exists session (
-          id_hash text primary key, tenant text not null references tenant on delete cascade,
-          secret text not null, created_at timestamptz not null default now(),
-          expires_at timestamptz not null);''')
+        control.db = Database(make_conninfo(config.admin_url, dbname=config.control_db))
+        await control.run('''
+            create table if not exists setting (key text primary key, value text not null);
+            create table if not exists tenant (
+              name text primary key, db_name text not null unique, role_name text not null unique,
+              login text not null, secret text not null, created_at timestamptz not null default now());
+            create table if not exists session (
+              id_hash text primary key, tenant text not null references tenant on delete cascade,
+              secret text not null, created_at timestamptz not null default now(),
+              expires_at timestamptz not null);''')
 
 
 async def close_control():
