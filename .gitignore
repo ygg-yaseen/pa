@@ -9,3 +9,6 @@ dist/
 *.csv
 *.dump
 backups/
+.venv/
+__pycache__/
+.pytest_cache/

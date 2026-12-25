@@ -1,0 +1,7 @@
+# What PA needs to run. The exact versions and their checksums are in pylock.toml.
+fastapi
+uvicorn
+psycopg[binary]
+cryptography
+openpyxl
+httpx
