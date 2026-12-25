@@ -80,8 +80,9 @@ class Pa:
         given = {'x-pa': '1'} if headers is None else headers
         if cookie := self.cookie if cookie is None else cookie:
             given = given | {'cookie': cookie}
-        kind = {'content': body} if isinstance(body, bytes) else {} if body is None else {'json': body}
-        r = self._http.request(method, f'/api{path}', headers=given, **kind)
+        if body is not None and not isinstance(body, bytes):
+            body, given = json.dumps(body), given | {'content-type': 'application/json'}
+        r = self._http.request(method, f'/api{path}', headers=given, content=body)
         self._http.cookies.clear()  # who asks is said each time
         try:
             data = r.json()

@@ -99,12 +99,14 @@ def create_app() -> Gate:
         if m.router:
             app.include_router(m.router, prefix=f'/api/apps/{m.id}', dependencies=[Depends(_only_while_on(m))])
 
+    @app.get('/')
+    async def start(request: Request):
+        for m in modules:
+            if answer := await m.hook('visitor')(request):
+                return answer
+        if not PAGES.is_dir():
+            raise Problem(404, 'The screens have not been built yet: npm run build')
+        return FileResponse(PAGES / 'index.html', headers={'cache-control': 'no-cache'})
     if PAGES.is_dir():
-        @app.get('/')
-        async def start(request: Request):
-            for m in modules:
-                if answer := await m.hook('visitor')(request):
-                    return answer
-            return FileResponse(PAGES / 'index.html', headers={'cache-control': 'no-cache'})
         app.mount('/', _Pages(directory=PAGES))
     return Gate(app)

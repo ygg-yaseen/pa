@@ -64,6 +64,12 @@ class Transaction(Queries):
     async def _connection(self):
         yield self._own
 
+    @asynccontextmanager
+    async def part(self) -> AsyncIterator[None]:
+        """A part of it. When that fails, the rest can still happen."""
+        async with self._own.transaction():
+            yield
+
 
 class Database(Queries):
     """A database, with a few connections that are used again and again."""

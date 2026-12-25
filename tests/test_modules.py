@@ -68,6 +68,6 @@ def test_turning_something_on_turns_on_what_it_needs():
 
 def test_the_modules_of_pa():
     """The ids are in people's databases, so they never change."""
-    assert {'credit-card', 'finance', 'wishlist'} <= {m.id for m in modules}
+    assert {m.id for m in modules} >= {'credit-card', 'planner', 'planner-google', 'planner-credit-card', 'finance', 'wishlist'}
     assert all(m.name and m.summary for m in modules)
     assert all(m.application or m.depends for m in modules)
