@@ -17,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   private lazy var cover = NSStackView(views: [NSImageView(image: NSApp.applicationIconImage), message, spinner, retry])
   private var starting = false
   private var server: (process: Process, port: Int, since: Date)?
+  /// Where PA's pages come from: http://localhost:<port>
+  private var port = 0
   private var fetched: URL?
   private var notices: Notices?
   /// The page of a reminder that was clicked, until PA can show it.
@@ -90,7 +92,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
       do {
         // After a restart, go back to the page that was open.
         var page = URLComponents(url: web.url ?? URL(string: "http://localhost/")!, resolvingAgainstBaseURL: false)!
-        page.port = try await launch()
+        port = try await launch()
+        page.port = port
         web.load(URLRequest(url: page.url!))
       } catch { say(error.localizedDescription) }
       starting = false
@@ -205,11 +208,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   }
   func webViewWebContentProcessDidTerminate(_ view: WKWebView) { view.reload() }
 
-  /// Only PA's own pages open here; any other link goes to the browser.
+  /// Only PA's own pages open here. Any other link goes to the browser, also one to another server on this Mac.
   func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
     if action.shouldPerformDownload { return .download }
-    guard let url = action.request.url, ["http", "https"].contains(url.scheme), url.host != "localhost" else { return .allow }
-    NSWorkspace.shared.open(url)
+    guard let url = action.request.url else { return .cancel }
+    if url.scheme == "http", url.host == "localhost", url.port == port { return .allow }
+    if ["http", "https"].contains(url.scheme) { NSWorkspace.shared.open(url) }
     return .cancel
   }
   func webView(_ view: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
