@@ -100,9 +100,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
   /// Starts the server, unless it is running already, and returns its port once it answers.
   private func launch() async throws -> Int {
     if let server, server.process.isRunning { return server.port }
-    let places = [Bundle.main.object(forInfoDictionaryKey: "PANode") as? String, "/opt/homebrew/bin/node", "/usr/local/bin/node"]
-    guard let node = places.compactMap({ $0 }).first(where: FileManager.default.isExecutableFile) else {
-      throw Problem(errorDescription: "PA needs Node.js, which is not on this Mac any more. Install it from nodejs.org, then try again.")
+    let places = [Bundle.main.object(forInfoDictionaryKey: "PAPython") as? String, "/opt/homebrew/bin/python3.15", "/usr/local/bin/python3.15"]
+    guard let python = places.compactMap({ $0 }).first(where: FileManager.default.isExecutableFile) else {
+      throw Problem(errorDescription: "PA needs Python 3.15, which is not on this Mac any more. Install it from python.org, then try again.")
     }
     if !answers(5432), let postgres = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.postgresapp.Postgres2") {
       say("Starting PostgreSQL…", busy: true)
@@ -120,14 +120,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     let files = Bundle.main.resourceURL!.appendingPathComponent("pa")
     let log = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/PA.log")
-    FileManager.default.createFile(atPath: log.path, contents: nil)
+    FileManager.default.createFile(atPath: log.path, contents: nil, attributes: [.posixPermissions: 0o600])
     let output = try FileHandle(forWritingTo: log)
     let process = Process()
-    process.executableURL = URL(fileURLWithPath: node)
-    process.arguments = [files.appendingPathComponent("server/index.mjs").path]
+    process.executableURL = URL(fileURLWithPath: python)
+    // -I and -S: only what is in the app gets loaded, whatever else this Mac has for Python. -B: nothing is written into the app.
+    process.arguments = ["-I", "-S", "-B", files.appendingPathComponent("start.py").path]
     process.currentDirectoryURL = files
     process.environment = ProcessInfo.processInfo.environment
-      .merging(["PA_HOST": "127.0.0.1", "PA_PORT": "\(port)", "PA_EXIT_WITH_PARENT": "1"]) { $1 }
+      .merging(["PA_HOST": "localhost", "PA_PORT": "\(port)", "PA_EXIT_WITH_PARENT": "1"]) { $1 }
     process.standardInput = Pipe()
     process.standardOutput = output
     process.standardError = output
@@ -147,13 +148,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     throw Problem(errorDescription: reason(try? String(contentsOf: log, encoding: .utf8)))
   }
 
-  /// The server says why it stopped in its log. The two usual causes get plain advice.
+  /// The server says why it stopped in its log: in the first line, or in the last one of an error report by Python.
+  /// The two usual causes get plain advice.
   private func reason(_ log: String?) -> String {
     if log?.contains("\"trust\" authentication") == true {
       return "Postgres did not let PA connect.\n\nOpen the Postgres app, go to its Settings, set PA to “Allow”, then try again."
     }
     if !answers(5432) { return "PostgreSQL is not running.\n\nOpen the Postgres app, then try again." }
-    return "PA could not start.\n\n\(log?.split(separator: "\n").first ?? "It gave no reason.")"
+    let lines = log?.split(separator: "\n") ?? []
+    let why = lines.first?.hasPrefix("Traceback") == true ? lines.last : lines.first
+    return "PA could not start.\n\n\(why ?? "It gave no reason.")"
   }
 
   /// A server that stops while PA is open is started again, unless it only just started.
@@ -163,16 +167,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     if Date().timeIntervalSince(last.since) > 5 { start() } else { say("PA stopped unexpectedly.") }
   }
 
+  /// Whether somebody answers on this port. "localhost" has two addresses, 127.0.0.1 and ::1, and one is enough.
   private func answers(_ port: Int) -> Bool {
-    let s = socket(AF_INET, SOCK_STREAM, 0)
-    defer { close(s) }
-    var to = sockaddr_in()
-    to.sin_family = sa_family_t(AF_INET)
-    to.sin_port = in_port_t(port).bigEndian
-    to.sin_addr.s_addr = inet_addr("127.0.0.1")
-    return withUnsafePointer(to: &to) {
-      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
-    } == 0
+    var kind = addrinfo(), first: UnsafeMutablePointer<addrinfo>?
+    kind.ai_socktype = SOCK_STREAM
+    guard getaddrinfo("localhost", "\(port)", &kind, &first) == 0, let first else { return false }
+    defer { freeaddrinfo(first) }
+    return sequence(first: first, next: { $0.pointee.ai_next }).contains {
+      let s = socket($0.pointee.ai_family, SOCK_STREAM, 0)
+      defer { close(s) }
+      return connect(s, $0.pointee.ai_addr, $0.pointee.ai_addrlen) == 0
+    }
   }
 
   // MARK: Page

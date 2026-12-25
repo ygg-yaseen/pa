@@ -2,7 +2,7 @@ import Cocoa
 import UserNotifications
 import WebKit
 
-/// PA's reminders as notifications. PA's pages hand over the next ones (web/src/native.ts) and macOS keeps them,
+/// PA's reminders as notifications. PA's pages hand over the next ones (base/web/native.js) and macOS keeps them,
 /// so they also arrive while PA is closed.
 @MainActor
 final class Notices: NSObject, UNUserNotificationCenterDelegate, WKScriptMessageHandlerWithReply {
