@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import threading
 import time
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -17,7 +18,14 @@ from .config import config
 from .crypto import token
 
 
+#: Set when the Mac app has gone and PA is about to end. Postgres.app would not know a new connection as PA's any more,
+#: and would ask on the screen who this is.
+ending = threading.Event()
+
+
 async def _connect(url: str, **more) -> AsyncConnection:
+    if ending.is_set():
+        raise psycopg.OperationalError('PA is ending')
     return await AsyncConnection.connect(
         make_conninfo(url, **more), autocommit=True, prepare_threshold=None, row_factory=dict_row, cursor_factory=AsyncRawCursor)
 

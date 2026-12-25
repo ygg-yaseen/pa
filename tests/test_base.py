@@ -1,6 +1,8 @@
 """Databases, signing in, and what keeps others out."""
 
+import asyncio
 import os
+import socket
 import subprocess
 import sys
 
@@ -9,7 +11,7 @@ import pytest
 from psycopg.conninfo import make_conninfo
 
 from base.config import config
-from base.db import names
+from base.db import Database, ending, names
 from base.store import close_database, open_database
 
 from .harness import MASTER, PASSWORD, words
@@ -45,6 +47,31 @@ def test_starting_many_times_at_once(fresh):
     env = os.environ | {'PA_CONTROL_DB': f'{fresh.own}not_there_yet'}
     many = [subprocess.Popen([sys.executable, '-c', start], env=env, stderr=subprocess.PIPE, text=True) for _ in range(6)]
     assert [p.communicate()[1] for p in many] == [''] * 6
+
+
+def test_it_ends_with_the_mac_app():
+    """Even while PostgreSQL does not answer, as when Postgres.app asks on the screen whether PA may connect."""
+    with socket.create_server(('127.0.0.1', 0)) as silent:
+        silent.settimeout(10)
+        env = os.environ | {'PA_ADMIN_URL': f'postgres://nobody@127.0.0.1:{silent.getsockname()[1]}/postgres', 'PA_EXIT_WITH_PARENT': '1'}
+        with subprocess.Popen([sys.executable, '-m', 'base'], env=env, stdin=subprocess.PIPE) as pa, silent.accept()[0]:
+            pa.stdin.close()
+            assert pa.wait(8) == 0
+
+
+def test_no_new_connection_once_the_mac_app_is_gone():
+    async def ask():
+        db = Database(config.admin_url)
+        assert await db.value('select 1') == 1
+        ending.set()
+        try:
+            assert await db.value('select 2') == 2  # the one it has goes on
+            with pytest.raises(psycopg.OperationalError, match='PA is ending'):
+                await asyncio.gather(db.value('select 3'), db.value('select 4'))
+        finally:
+            ending.clear()
+            await db.close()
+    asyncio.run(ask())
 
 
 def test_every_database_belongs_to_one_person(fresh, people):

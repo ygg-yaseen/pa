@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException
 
 from .config import ROOT
-from .db import control, init_control
+from .db import control, ending, init_control
 from .modules import Module, modules
 from .routes import router, visitors
 from .sessions import SignedIn
@@ -48,6 +48,8 @@ class _Pages(StaticFiles):
 
 def _refused(e: psycopg.Error) -> tuple[int, str] | None:
     """What PostgreSQL found wrong with a value somebody gave."""
+    if ending.is_set():
+        return 503, 'PA is ending'
     state = e.sqlstate or ''
     if state == '23505':
         return 409, 'That already exists'
