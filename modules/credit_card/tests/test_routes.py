@@ -123,6 +123,16 @@ def test_search_groups_dashboard_and_export(cc, statement):
     assert get('/meta')['range'] == {'first': '2026-02', 'last': '2026-02'}
 
 
+def test_equal_sums_on_the_dashboard_come_by_name(cc):
+    card = cc.ok('POST', f'{CC}/cards', {'name': 'Gamma'})['id']
+    bill = cc.ok('POST', f'{CC}/statements', {'card_id': card, 'period': '2025-06'})['id']
+    names = ['PEAR', 'FIG', 'APPLE', 'PLUM', 'DATE']
+    cc.ok('POST', f'{CC}/statements/{bill}/transactions', [tx(date='2025-06-05', merchant=n, category=n, amount=10) for n in names])
+    d = cc.ok('GET', f'{CC}/dashboard?card={card}')
+    assert [m['merchant'] for m in d['merchants']] == [c['category'] for c in d['byCategory']] == sorted(names)
+    cc.ok('DELETE', f'{CC}/cards/{card}')
+
+
 def test_the_export_is_safe_to_open_in_a_spreadsheet(cc, statement):
     cc.ok('POST', f'{CC}/statements/{statement}/transactions', [tx(merchant='=HYPERLINK("x"),y', amount=1.5, time='10:05')])
     r = cc.call('GET', f'{CC}/transactions/export')
