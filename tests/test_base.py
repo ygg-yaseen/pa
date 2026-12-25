@@ -42,7 +42,8 @@ def test_tests_cannot_get_at_the_real_databases():
 
 def test_starting_many_times_at_once(fresh):
     start = 'import asyncio; from base.db import init_control; asyncio.run(init_control())'
-    many = [subprocess.Popen([sys.executable, '-c', start], stderr=subprocess.PIPE, text=True) for _ in range(6)]
+    env = os.environ | {'PA_CONTROL_DB': f'{fresh.own}not_there_yet'}
+    many = [subprocess.Popen([sys.executable, '-c', start], env=env, stderr=subprocess.PIPE, text=True) for _ in range(6)]
     assert [p.communicate()[1] for p in many] == [''] * 6
 
 
