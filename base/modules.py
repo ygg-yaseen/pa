@@ -14,7 +14,7 @@ The module's __init__.py says what it does. All of these are optional:
     router                    its addresses, below /api/apps/<id>
     migrations                its tables: a list of SQL steps that only ever grows
     start(db), stop(db)       work that goes on for as long as the module is on
-    changed(db)               something was changed through one of the modules it depends on
+    changed(db, id)           something was changed through one of the modules it depends on: the one with this id
     visitor(request)          answers somebody who is not signed in, or returns None
 
 Its screens are in web/. A module's id is the name of its folder with dashes: credit_card is credit-card.
@@ -33,7 +33,7 @@ FOLDER = ROOT / 'modules'
 DEFAULTS = {'name': '', 'summary': '', 'features': [], 'depends': [], 'application': False, 'auto_install': False, 'installable': True, 'sequence': 100}
 
 
-async def _nothing(_):
+async def _nothing(*_):
     return None
 
 

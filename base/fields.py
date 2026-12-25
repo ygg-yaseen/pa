@@ -5,6 +5,7 @@ from copy import copy
 from datetime import date
 from typing import Annotated
 
+from fastapi import Path
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints, create_model
 from pydantic_core import PydanticCustomError
 
@@ -26,20 +27,27 @@ def _is_day(value: str) -> bool:
         return False
 
 
-def words(limit: int = 200, missing: str = 'This cannot be empty'):
-    """Text that has to be there, without spaces around it."""
-    return Annotated[str, StringConstraints(strip_whitespace=True, max_length=limit), rule(len, missing)]
+def line(limit: int = 200, long: str = 'That text is too long'):
+    """Text without spaces around it. It may be empty."""
+    return Annotated[str, StringConstraints(strip_whitespace=True), rule(lambda v: len(v) <= limit, long)]
+
+
+def words(limit: int = 200, missing: str = 'This cannot be empty', long: str = 'That text is too long'):
+    """Text that has to be there."""
+    return Annotated[line(limit, long), rule(len, missing)]
 
 
 def maybe_words(limit: int = 200):
     """Text that may be left empty, which is kept as None."""
-    return Annotated[Annotated[str, StringConstraints(strip_whitespace=True, max_length=limit)] | None, AfterValidator(lambda v: v or None)]
+    return Annotated[line(limit) | None, AfterValidator(lambda v: v or None)]
 
 
 def whole(least: int, most: int, message: str = 'Enter a whole number'):
     return Annotated[int, _as_a_number(message), Field(ge=least, le=most)]
 
 
+#: The number of a record in an address. Any other is not found.
+Id = Annotated[int, Path(ge=1, le=2**31 - 1)]
 #: 2026-12-25, kept as text.
 Day = Annotated[str, rule(_is_day, 'Enter a valid date')]
 MaybeDay = Annotated[str | None, AfterValidator(lambda v: v or None), rule(lambda v: v is None or _is_day(v), 'Enter a valid date')]
@@ -59,4 +67,5 @@ def part_of[M: BaseModel](model: type[M]) -> type[M]:
 
 
 def sent(body: BaseModel) -> dict:
-    return body.model_dump(exclude_unset=True)
+    """The fields a request brought, with their values."""
+    return {name: getattr(body, name) for name in type(body).model_fields if name in body.model_fields_set}

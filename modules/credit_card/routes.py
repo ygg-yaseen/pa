@@ -7,11 +7,11 @@ import re
 from dataclasses import asdict
 from typing import Annotated, Literal
 
-from fastapi import Path, Query, Request, Response
+from fastapi import Query, Request, Response
 from pydantic import Field
 
 from base.db import Queries
-from base.fields import Amount, Day, MaybeDay, Month, maybe_words, part_of, sent, whole, words
+from base.fields import Amount, Day, Id, MaybeDay, Month, maybe_words, part_of, sent, whole, words
 from base.sessions import Db
 from base.web import MB, Body, Exactly, Problem, Router, read, rule
 
@@ -24,7 +24,6 @@ from .workbook import parse_workbook
 router = Router()
 
 OK = {'ok': True}
-Id = Annotated[int, Path(ge=1, le=2**31 - 1)]
 DayOfMonth = whole(1, 31)
 
 

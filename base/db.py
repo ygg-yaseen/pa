@@ -1,6 +1,7 @@
 """PostgreSQL: the control database, one database and role per user, and the tables of each module."""
 
 import asyncio
+import re
 import time
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -19,6 +20,11 @@ from .crypto import token
 async def _connect(url: str, **more) -> AsyncConnection:
     return await AsyncConnection.connect(
         make_conninfo(url, **more), autocommit=True, prepare_threshold=None, row_factory=dict_row, cursor_factory=AsyncRawCursor)
+
+
+def with_words(text: str) -> list[str]:
+    """For `ilike all($1)`: text in which every one of these words appears."""
+    return ['%' + re.sub(r'([\\%_])', r'\\\1', word) + '%' for word in text.split()]
 
 
 class Queries:

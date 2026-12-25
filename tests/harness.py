@@ -21,7 +21,8 @@ from psycopg.rows import dict_row
 from base import crypto, web
 from base.app import create_app
 from base.config import config
-from base.db import names, user_database
+from base.db import Database, names
+from base.store import open_database
 
 MASTER, PASSWORD = 'master-pass-1', 'alice-pass-12'
 
@@ -106,6 +107,11 @@ class Pa:
         """Runs something of PA's where PA runs."""
         return asyncio.run_coroutine_threadsafe(work, self._loop).result(30)
 
+    @property
+    def db(self) -> Database:
+        """Alice's database, as PA has it open."""
+        return self.run(open_database('alice', None)).db
+
     def rows(self, query: str, *given, name: str = 'alice') -> list[dict]:
         """Straight from a user's database, past PA."""
         with psycopg.connect(make_conninfo(config.admin_url, dbname=names(name)[0]), autocommit=True, row_factory=dict_row, cursor_factory=psycopg.RawCursor) as c:
@@ -115,6 +121,3 @@ class Pa:
 
 def words(answer: Answer) -> str:
     return answer.data['error'] if isinstance(answer.data, dict) else re.sub(r'\s+', ' ', answer.data)
-
-
-__all__ = ['MASTER', 'PASSWORD', 'Answer', 'Pa', 'user_database', 'words']

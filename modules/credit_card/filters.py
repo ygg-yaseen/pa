@@ -1,10 +1,10 @@
 """What the lists and the dashboard can be narrowed down to."""
 
-import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from base.db import with_words
 from base.fields import Day, Month
 
 
@@ -40,9 +40,8 @@ def where(f: Filter) -> tuple[str, list]:
     def add(condition: str, value):
         values.append(value)
         parts.append(condition.replace('?', f'${len(values)}'))
-    for word in f.q.split():  # every word must appear somewhere in the row
-        add("concat_ws(' ', merchant, location, category, bank_category, card, reference, note, amount::text) ilike ?",
-            '%' + re.sub(r'([\\%_])', r'\\\1', word) + '%')
+    if f.q.strip():
+        add("concat_ws(' ', merchant, location, category, bank_category, card, reference, note, amount::text) ilike all(?)", with_words(f.q))
     if f.card:
         add('card_id = any(?)', f.card)
     if f.category:

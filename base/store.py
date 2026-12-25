@@ -54,7 +54,7 @@ class Open:
         """Something was changed through a module: tells those that build on it."""
         for m in list(self.on.values()):
             if module.id in m.depends:
-                await m.hook('changed')(self.db)
+                await m.hook('changed')(self.db, module.id)
 
     async def close(self):
         async with self._one_at_a_time:
