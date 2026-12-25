@@ -1,6 +1,8 @@
 """Repeat rules. The examples are those printed in the iCalendar standard (RFC 5545, 3.8.5.3), with their published answers."""
 
+import json
 import time
+from pathlib import Path
 
 import pytest
 
@@ -60,6 +62,18 @@ def test_rules_are_read_strictly_and_written_back_the_same():
         assert parse_rule(wrong) is None, wrong
     for same in ('FREQ=DAILY', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;UNTIL=20270101', 'FREQ=MONTHLY;BYDAY=-1FR;COUNT=4', 'FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=25;WKST=SU'):
         assert format_rule(parse_rule(f'RRULE:{same}')) == same
+
+
+def test_the_screens_read_rules_in_the_same_way():
+    """rules.json is what both have to answer; see also rules.test.js."""
+    cases = json.loads(Path(__file__).with_name('rules.json').read_text())
+    for text, wanted in cases['read']:
+        rule = parse_rule(text)
+        assert (rule and format_rule(rule)) == wanted, text
+    for text, start, wanted in cases['first']:
+        assert date_of(first_day(parse_rule(text), day_of(start))) == wanted, text
+    for text, before, after, wanted in cases['move']:
+        assert format_rule(move_rule(parse_rule(text), day_of(before), day_of(after))) == wanted, text
 
 
 @pytest.mark.parametrize(('rule', 'before', 'after', 'then'), [
