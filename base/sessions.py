@@ -50,12 +50,16 @@ async def set_sign_in(name: str, required: bool):
         await control.run("insert into setting values ('open',$1) on conflict (key) do update set value=excluded.value", name)
 
 
+#: What proxies and tunnels add to the requests they pass on.
+_PASSED_ON = ('x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-real-ip', 'forwarded', 'via')
+
+
 def is_this_computer(request: Request) -> bool:
     """Only for PA's own pages opened on this computer. Everyone else still signs in: other devices, anything passed on by
     a proxy or tunnel, and other websites (which the strict cookie would otherwise keep out)."""
     return ((request.client.host if request.client else '') in ('127.0.0.1', '::1', '::ffff:127.0.0.1')
             and host_of(request) in ('localhost', '127.0.0.1', '[::1]')
-            and 'x-forwarded-for' not in request.headers
+            and not any(name in request.headers for name in _PASSED_ON)
             and request.headers.get('sec-fetch-site', 'none') in ('same-origin', 'none'))
 
 

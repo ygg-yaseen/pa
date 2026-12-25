@@ -7,6 +7,8 @@ import os
 import secrets
 import unicodedata
 from base64 import b64decode, b64encode
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -26,10 +28,15 @@ def sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+#: Working out a key takes 64 MB, so only a few are worked out at a time, however many people ask.
+_slowly = ThreadPoolExecutor(4, 'password')
+
+
 async def _key_of(password: str, salt: bytes) -> bytes:
     """Slow on purpose, so it runs beside everything else."""
     plain = unicodedata.normalize('NFKC', password).encode()
-    return await asyncio.to_thread(hashlib.scrypt, plain, salt=salt, n=2**16, r=8, p=1, maxmem=128 * 2**20, dklen=32)
+    work = partial(hashlib.scrypt, plain, salt=salt, n=2**16, r=8, p=1, maxmem=128 * 2**20, dklen=32)
+    return await asyncio.get_running_loop().run_in_executor(_slowly, work)
 
 
 def _seal(key: bytes, text: str) -> str:

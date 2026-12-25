@@ -47,7 +47,7 @@ def _read(env: dict[str, str]) -> Config:
     trial = control_db.startswith('patest_')  # databases to try things out on, never the real ones
     # Tests create and delete databases, so while they run only throw-away names will do.
     if not trial and ('pytest' in sys.modules or 'PYTEST_VERSION' in env):
-        raise RuntimeError('Tests must import tests.databases before anything else from PA')
+        raise RuntimeError('Tests must not touch the real databases. conftest.py names others before anything from PA is loaded.')
     own_folder = Path.home() / ('Library/Application Support/PA' if sys.platform == 'darwin' else '.config/pa')
     user = quote(env.get('PGUSER') or getpass.getuser(), safe='')
     return Config(

@@ -37,7 +37,7 @@ def test_tests_cannot_get_at_the_real_databases():
     env = {k: v for k, v in os.environ.items() if k != 'PA_CONTROL_DB'}
     r = subprocess.run([sys.executable, '-c', 'import base.config'], env=env | {'PYTEST_VERSION': '1'}, capture_output=True, text=True)
     assert r.returncode != 0
-    assert 'Tests must import' in r.stderr
+    assert 'Tests must not touch the real databases' in r.stderr
 
 
 def test_every_database_belongs_to_one_person(fresh, people):
@@ -111,7 +111,8 @@ def test_sign_in_can_be_turned_off_for_one_database_on_this_computer_only(fresh,
     assert me(sec_fetch_site='same-origin') == 200
     assert me(sec_fetch_site='cross-site') == 401
     assert me(sec_fetch_site='same-site') == 401
-    assert me(x_forwarded_for='203.0.113.9') == 401
+    for passed_on in ('x-forwarded-for', 'x-forwarded-host', 'x-real-ip', 'forwarded', 'via'):
+        assert me(**{passed_on: '203.0.113.9'}) == 401
     config.allowed_hosts.append('pa.test')
     assert me(host='pa.test') == 401
     config.allowed_hosts.pop()
