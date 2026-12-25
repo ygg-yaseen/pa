@@ -1,8 +1,8 @@
 """How values travel between Python and PostgreSQL.
 
 Going in, a value has no type of its own: PostgreSQL works it out from the place it is used in, as it does for a
-quoted literal in a query. Coming out, a day is text such as '2026-12-25', a moment is a datetime in UTC, and amounts
-are numbers.
+quoted literal in a query. Coming out, a day is text such as '2026-12-25', a time is text such as '09:30:00', a
+moment is a datetime in UTC, and amounts are numbers.
 """
 
 import json
@@ -60,4 +60,5 @@ for kind in (str, bool, int, float, Decimal, datetime, date, time, dict, list, t
 psycopg.adapters.register_loader('numeric', _Number)
 psycopg.adapters.register_loader('timestamptz', _Moment)
 psycopg.adapters.register_loader('date', TextLoader)
+psycopg.adapters.register_loader('time', TextLoader)
 psycopg.adapters.register_loader('uuid', TextLoader)

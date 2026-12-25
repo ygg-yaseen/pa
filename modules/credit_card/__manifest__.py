@@ -1,0 +1,13 @@
+{
+    'name': 'Credit Card',
+    'summary': 'Cards, monthly statements and where the money went',
+    'features': [
+        'Keep every card and its billing dates',
+        'Record each month’s statement and mark it paid',
+        'Search, filter and group transactions',
+        'Dashboard with spending analysis',
+        'Import your Excel workbook',
+    ],
+    'application': True,
+    'sequence': 10,
+}

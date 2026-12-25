@@ -22,6 +22,7 @@ Its screens are in web/. A module's id is the name of its folder with dashes: cr
 
 import ast
 from dataclasses import dataclass
+from functools import cached_property
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
@@ -47,7 +48,11 @@ class Module:
     auto_install: bool
     installable: bool
     sequence: int
-    code: ModuleType | None
+
+    @cached_property
+    def code(self) -> ModuleType | None:
+        """Its Python package, loaded when it is first needed."""
+        return import_module(f'modules.{self.id.replace("-", "_")}') if self.installable else None
 
     @property
     def router(self):
@@ -72,8 +77,7 @@ def _read(manifest: Path) -> Module:
     if unknown := given.keys() - DEFAULTS.keys():
         raise ValueError(f'{manifest}: unknown {", ".join(sorted(unknown))}')
     is_ = DEFAULTS | given
-    code = import_module(f'modules.{folder}') if is_['installable'] else None
-    return Module(id=_id(folder), code=code, **is_ | {'depends': [_id(d) for d in is_['depends']]})
+    return Module(id=_id(folder), **is_ | {'depends': [_id(d) for d in is_['depends']]})
 
 
 def find(folder: Path = FOLDER) -> list[Module]:

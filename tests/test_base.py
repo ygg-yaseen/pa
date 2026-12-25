@@ -69,8 +69,8 @@ def test_apps_that_are_not_there_cannot_be_turned_on(fresh, people):
 
 
 def test_what_is_sent_is_checked(fresh):
-    def said(path, body):
-        r = fresh.call('POST', path, body, cookie='')
+    def said(path, body, **headers):
+        r = fresh.call('POST', path, body, cookie='', headers={'x-pa': '1'} | headers)
         return r.status, words(r)
     new = {'master': MASTER, 'name': 'carol', 'login': 'carol', 'password': PASSWORD}
     assert said('/databases', new | {'password': 'short'}) == (400, 'Password must be at least 10 characters')
@@ -79,7 +79,8 @@ def test_what_is_sent_is_checked(fresh):
     assert said('/databases', new | {'name': '../etc'})[0] == 400
     assert said('/databases/list', {}) == (400, 'master: Field required')
     assert said('/databases/list', {'master': 5})[0] == 400
-    assert said('/databases/list', b'{"master":')[0] == 400
+    for broken in (b'{"master":', b'{"master": NaN}', b'[' * 100_000, b'\xff\xfe'):
+        assert said('/databases/list', broken, **{'content-type': 'application/json'})[0] == 400
     assert said('/login', {'database': 'x' * 61, 'login': 'x', 'password': 'x'})[0] == 400
 
 

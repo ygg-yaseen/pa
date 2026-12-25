@@ -1,6 +1,5 @@
 """Puts PA together: the gate in front, the base's and the modules' addresses, and the pages."""
 
-import re
 from contextlib import asynccontextmanager
 
 import psycopg
@@ -77,9 +76,12 @@ def create_app() -> Gate:
     @app.exception_handler(RequestValidationError)
     async def not_valid(_, e: RequestValidationError):
         first = e.errors()[0]
-        own = re.match(r'Value error, (.*)', first['msg'], re.S)
+        if first['loc'][0] == 'path':  # an address with something else than a number where an id belongs
+            return JSONResponse({'error': 'Not found'}, 404)
+        said = first['msg'].removeprefix('Value error, ')
         where = '.'.join(str(part) for part in first['loc'][1:])
-        return JSONResponse({'error': own[1] if own else f'{where}: {first["msg"]}' if where else first['msg']}, 400)
+        ours = not where or first['type'] in ('value_error', 'number')  # in words for people; pydantic's own need the name of the field
+        return JSONResponse({'error': said if ours else f'{where}: {said}'}, 400)
 
     @app.exception_handler(psycopg.Error)
     async def database_error(_, e: psycopg.Error):

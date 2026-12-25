@@ -13,24 +13,23 @@ def folder(tmp_path):
         for name, text in manifests.items():
             (tmp_path / name).mkdir(exist_ok=True)
             (tmp_path / name / '__manifest__.py').write_text(text)
-        # installable False: these have no code to load
         return [m.id for m in find(tmp_path)]
     make.path = tmp_path
     return make
 
 
 def app(name, **more):
-    return repr({'name': name, 'application': True, 'installable': False} | more)
+    return repr({'name': name, 'application': True} | more)
 
 
 def test_a_module_comes_after_the_ones_it_depends_on(folder):
-    assert folder(a_link=LINK.replace("'auto_install'", "'installable': False, 'auto_install'"), money=app('Money', sequence=2), diary=app('Diary', sequence=1)) == ['diary', 'money', 'a-link']
+    assert folder(a_link=LINK, money=app('Money', sequence=2), diary=app('Diary', sequence=1)) == ['diary', 'money', 'a-link']
 
 
 @pytest.mark.parametrize(('manifest', 'said'), [
     ("{'name': 'X', 'depend': []}", 'unknown depend'),
-    ("{'name': 'X', 'installable': False, 'depends': ['nowhere']}", 'x depends on nowhere'),
-    ("{'name': 'X', 'installable': False, 'depends': ['x']}", 'in a circle'),
+    ("{'name': 'X', 'depends': ['nowhere']}", 'x depends on nowhere'),
+    ("{'name': 'X', 'depends': ['x']}", 'in a circle'),
     ("__import__('os').system('true')", 'malformed'),  # a manifest is read, never run
 ])
 def test_a_manifest_that_is_wrong_says_so(folder, manifest, said):
@@ -69,6 +68,6 @@ def test_turning_something_on_turns_on_what_it_needs():
 
 def test_the_modules_of_pa():
     """The ids are in people's databases, so they never change."""
-    assert {'finance', 'wishlist'} <= {m.id for m in modules}
+    assert {'credit-card', 'finance', 'wishlist'} <= {m.id for m in modules}
     assert all(m.name and m.summary for m in modules)
     assert all(m.application or m.depends for m in modules)
