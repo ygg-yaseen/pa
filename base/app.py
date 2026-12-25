@@ -90,7 +90,7 @@ def create_app() -> Gate:
         raise e
 
     @app.exception_handler(Exception)
-    async def mistake(*_):  # the server writes what happened to its log
+    async def mistake(*_):  # the gate writes what happened to the log
         return JSONResponse({'error': 'Something went wrong on the server'}, 500)
 
     app.include_router(visitors, prefix='/api')

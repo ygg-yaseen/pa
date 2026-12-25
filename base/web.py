@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
@@ -14,6 +15,8 @@ from fastapi.routing import APIRoute
 from pydantic import AfterValidator, BaseModel, ConfigDict
 
 from .config import config
+
+log = logging.getLogger('pa')
 
 MB = 2**20
 
@@ -67,7 +70,10 @@ class Gate:
         # A custom header cannot be sent from another website without CORS approval, which PA never gives.
         elif request.method not in ('GET', 'HEAD') and request.headers.get('x-pa') != '1':
             answer = JSONResponse({'error': 'Request blocked'}, 403)
-        await answer(scope, receive, with_headers)
+        try:
+            await answer(scope, receive, with_headers)
+        except Exception:  # a mistake of PA's own. "Something went wrong" has been said already: this is for the log
+            log.exception('%s %s', request.method, request.url.path)
 
 
 def host_of(request: Request) -> str:

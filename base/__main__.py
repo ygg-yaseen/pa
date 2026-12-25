@@ -1,6 +1,8 @@
 """Starts PA: python -m base"""
 
 import asyncio
+import logging
+import os
 import sys
 import threading
 
@@ -13,6 +15,7 @@ from .db import init_control
 
 
 async def main() -> int:
+    logging.basicConfig(format='%(asctime)s %(message)s')  # warnings and errors
     try:
         await init_control()
     except psycopg.OperationalError as e:
@@ -29,7 +32,7 @@ async def main() -> int:
         threading.Thread(target=wait, daemon=True).start()
     print(f'PA is running at http://localhost:{config.port}', flush=True)
     await server.serve()
-    return 0
+    os._exit(0)  # everything is closed. Without this, PA would wait for whatever a thread is still busy with
 
 
 if __name__ == '__main__':
