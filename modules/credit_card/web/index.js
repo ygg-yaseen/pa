@@ -1,4 +1,7 @@
+import logo from './icon.svg';
+
 export default {
+  logo,
   icon: 'lucide-credit-card',
   menu: [
     { label: 'Dashboard', icon: 'lucide-layout-dashboard', route: '/credit-card', exact: true, mobile: true },

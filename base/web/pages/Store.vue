@@ -38,7 +38,8 @@ function wanted(c) {
   <div class="page">
     <p class="text-p-base text-ink-gray-6">Turn on the apps you want. Each keeps its records in your database.</p>
     <article v-for="a in ready" :key="a.id" class="panel flex flex-col gap-4 p-5 sm:flex-row">
-      <span class="grid size-12 shrink-0 place-items-center rounded-5 bg-surface-gray-10 text-ink-base"><span :class="[screens[a.id]?.icon, 'size-6']" aria-hidden="true" /></span>
+      <img v-if="screens[a.id]?.logo" :src="screens[a.id].logo" alt="" class="size-14 shrink-0" />
+      <span v-else class="grid size-14 shrink-0 place-items-center rounded-5 bg-surface-gray-10 text-ink-base"><span :class="[screens[a.id]?.icon, 'size-6']" aria-hidden="true" /></span>
       <div class="flex-1">
         <div class="flex items-center gap-2"><h2 class="text-xl-semibold">{{ a.name }}</h2><Badge v-if="a.enabled" theme="green" label="On" /></div>
         <p class="mt-1 text-p-base text-ink-gray-6">{{ a.tagline }}</p>

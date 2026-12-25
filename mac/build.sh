@@ -17,7 +17,7 @@ trap 'rm -rf "$work"' EXIT
 new=$work/PA.app/Contents
 mkdir -p "$new/MacOS" "$new/Resources/pa"
 cp mac/Info.plist "$new/"
-# The logo (web/public/icon.svg) on the macOS icon shape, 128 pixels and up: macOS frames smaller drawings in grey.
+# The logo on the macOS icon shape, made by mac/icon/draw.swift
 cp mac/AppIcon.icns "$new/Resources/"
 plutil -replace CFBundleShortVersionString -string "$(node -p "require('./package.json').version")" "$new/Info.plist"
 plutil -insert PANode -string "$(command -v node)" "$new/Info.plist"

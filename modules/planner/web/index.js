@@ -1,4 +1,7 @@
+import logo from './icon.svg';
+
 export default {
+  logo,
   icon: 'lucide-calendar-days',
   menu: [
     { label: 'Today', icon: 'lucide-sun', route: '/planner/today', mobile: true },

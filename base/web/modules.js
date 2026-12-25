@@ -1,7 +1,8 @@
 /*
  * The screens of every module, found by its web/index.js. That file gives, as it needs:
  *
- *   icon         for the App Store
+ *   logo         its picture in the App Store, a square with round corners
+ *   icon         for places where a picture would be too much, by its name in Lucide
  *   menu         its pages in the menu: { label, icon, route, mobile, exact }. `mobile`: also in the bar at the bottom of a phone.
  *                `exact`: marked on that very page only, not on the ones below it
  *   layout       what stands around its pages
@@ -20,6 +21,7 @@ const later = (load) => defineAsyncComponent(load);
 export const screens = Object.fromEntries(Object.entries(files).map(([file, given]) => {
   const id = file.split('/').at(-3).replaceAll('_', '-');
   return [id, {
+    logo: given.logo,
     icon: given.icon ?? 'lucide-box',
     menu: given.menu ?? [],
     route: given.pages && { path: `/${id}`, meta: { app: id }, component: given.layout, children: given.pages },
