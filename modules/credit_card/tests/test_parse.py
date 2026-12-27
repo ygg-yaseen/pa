@@ -11,6 +11,7 @@ from openpyxl import Workbook
 
 from base.web import Problem
 
+from ..categories import Shops, categorize
 from ..parse import parse_date, parse_row, parse_text, total
 from ..workbook import parse_workbook
 
@@ -33,6 +34,26 @@ def test_rows_are_read_whatever_the_column_order():
     assert parse_row(['01/02/2026', 'Thing', '₹ 1,234.50 Cr'])[0].kind == 'credit'
     assert parse_row(['01/02/2026', 'Thing', '₹\u00a01,234.50 Cr'])[0].amount == 1234.5
     assert parse_row(['Date', 'Merchant', 'Amount']) is None
+
+
+def test_a_shop_is_sorted_as_it_was_before():
+    shops = Shops({'BLUE DOOR (CONVERTED TO EMI)': 'Gifts', 'GREEN FOODS PVT LTD': 'Groceries', 'KITE': 'Health', 'BIG': 'Travel',
+                   'BANK EMI (PRINCIPAL)': 'EMI', 'BANK EMI (FEE)': 'Fees & interest', 'PAYMENT RECEIVED': 'Gifts'})
+
+    def category(merchant, bank=None, kind='debit'):
+        return categorize(merchant, bank, kind, shops)
+    assert category('EMI UPI-Kite') == category('kite', 'DINING') == 'Health'
+    assert category('GREEN FOODS PVT LTD') == 'Groceries'  # although the name sounds like something to eat
+    assert (category('Bank EMI (Principal)'), category('Bank EMI (Fee)')) == ('EMI', 'Fees & interest')
+    # a name that was cut short, or that says more than before
+    assert category('Blue Door') == 'Gifts'
+    assert category('UPI-KITE KOCHI', 'DINING') == 'Health'
+    # not surely the same shop: its own name comes first
+    assert category('GREEN FOODS KOCHI') == 'Dining'
+    assert category('KITE HOTEL') == 'Travel'
+    assert [category(m) for m in ('BLUE DOORWAY', 'KITES', 'BIG ONE', 'RED KITE')] == ['Other'] * 4
+    assert category('BLUE DOORWAY', 'DINING') == 'Dining'
+    assert category('PAYMENT RECEIVED', kind='payment') == 'Payment'
 
 
 def test_a_purchase_moved_to_emi_is_left_out_with_the_credit_that_cancels_it():

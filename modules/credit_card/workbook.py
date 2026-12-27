@@ -8,6 +8,7 @@ from io import BytesIO
 
 from base.web import MB, Problem
 
+from .categories import NO_SHOPS, Shops
 from .parse import LONGEST, MONTHS, Cell, Row, parse_date, parse_row, settle, total
 
 LAST_ROW, LAST_COLUMN = 20_000, 200
@@ -82,7 +83,7 @@ def _areas(formula: str):
         yield row, column, int(m[4] or row), _column(m[3] or m[1])
 
 
-def parse_workbook(data: bytes) -> list[Statement]:
+def parse_workbook(data: bytes, shops: Shops = NO_SHOPS) -> list[Statement]:
     cells, formulas = _open(data)
     typed = {at: value for at, value in cells.items() if at not in formulas}
 
@@ -109,7 +110,7 @@ def parse_workbook(data: bytes) -> list[Statement]:
             end = (starts[k + 1] if k + 1 < len(starts) else width + 2) - 2  # the column before the next card is spare
             rows, places, areas, sheet_total = [], [], set(), None
             for r in range(first, end_row + 1):
-                found = parse_row([typed.get((r, c)) for c in range(start, end + 1)]) if parse_date(cells.get((r, start))) else None
+                found = parse_row([typed.get((r, c)) for c in range(start, end + 1)], shops) if parse_date(cells.get((r, start))) else None
                 if found:
                     row, column = found
                     side = typed.get((r, start - 1))

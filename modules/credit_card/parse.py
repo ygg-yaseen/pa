@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time
 
-from .categories import categorize, is_bank_category
+from .categories import NO_SHOPS, Shops, categorize, is_bank_category
 
 type Cell = str | int | float | datetime | time | None
 #: No bank writes more into a cell. The patterns below would take very long for a text that was made to be slow.
@@ -90,7 +90,7 @@ def _clean(cell: Cell) -> str | None:
     return ' '.join(cell.split()) if isinstance(cell, str) and not re.fullmatch(r'[\s—–-]*', cell) else None
 
 
-def parse_row(cells: list[Cell]) -> tuple[Row, int] | None:
+def parse_row(cells: list[Cell], shops: Shops = NO_SHOPS) -> tuple[Row, int] | None:
     """Reads one row by what each cell looks like and not by its place, because the columns differ between cards and
     from month to month. Also gives the place of the amount."""
     at = next((i for i, c in enumerate(cells) if parse_date(c)), None)
@@ -147,7 +147,7 @@ def parse_row(cells: list[Cell]) -> tuple[Row, int] | None:
     else:
         kind = 'credit' if pick.value < 0 or _CREDIT.search(merchant) else 'debit'
 
-    return Row(date=parse_date(cells[at]), time=clock, merchant=merchant[:200], location=location, category=categorize(merchant, bank_category, kind),
+    return Row(date=parse_date(cells[at]), time=clock, merchant=merchant[:200], location=location, category=categorize(merchant, bank_category, kind, shops),
                bank_category=bank_category, amount=cents(abs(pick.value)) / 100, kind=kind, counted=True, reference=reference,
                note='; '.join(notes) or None), pick.column
 
@@ -185,11 +185,11 @@ def split_text(text: str) -> list[list[str]]:
     return [row for row in rows if any(c.strip() for c in row)]
 
 
-def parse_text(text: str) -> tuple[list[Row], list[str]]:
+def parse_text(text: str, shops: Shops = NO_SHOPS) -> tuple[list[Row], list[str]]:
     """The rows that were pasted, and the lines that are none."""
     rows, skipped = [], []
     for cells in split_text(text):
-        if found := parse_row([cell[:LONGEST] for cell in cells]):
+        if found := parse_row([cell[:LONGEST] for cell in cells], shops):
             rows.append(found[0])
         else:
             skipped.append(' '.join(cells).strip()[:120])

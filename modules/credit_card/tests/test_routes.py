@@ -164,6 +164,25 @@ def test_a_workbook_is_looked_at_first_and_never_imported_twice(cc):
     assert cc.call('POST', f'{CC}/import', b'x' * (15 * 2**20 + 1)).status == 413
 
 
+def test_new_rows_are_sorted_like_the_earlier_ones_of_the_same_shop(cc):
+    from .test_parse import datetime, workbook
+
+    def sorted_as(shop):
+        return cc.ok('POST', f'{CC}/parse', {'text': f'01/04/2026\t{shop}\t5.00'})['rows'][0]['category']
+    assert sorted_as('BLUE DOOR') == 'Other'
+    card = cc.ok('POST', f'{CC}/cards', {'name': 'Delta'})['id']
+    bill = cc.ok('POST', f'{CC}/statements', {'card_id': card, 'period': '2026-04'})['id']
+    before = [('UPI-Blue Door', 'Gifts'), ('BLUE DOOR', 'Gifts'), ('BLUE DOOR', 'Travel'), ('RED KITE', 'Other')]  # once it was something else
+    cc.ok('POST', f'{CC}/statements/{bill}/transactions', [tx(merchant=m, category=c) for m, c in before])
+    assert sorted_as('EMI UPI-Blue Door') == 'Gifts'
+    assert sorted_as('RED KITE\tDINING') == 'Dining'  # "Other" says nothing
+    cc.ok('POST', f'{CC}/import?commit=1', workbook(D1='Date', E1='Merchant', F1='Amount', D2='Omega', D4='May', D5=datetime(2026, 5, 3), E5='Blue Door', F5=250))
+    assert [r['category'] for r in cc.ok('GET', f'{CC}/transactions?from=2026-05&q=blue')['rows']] == ['Gifts']
+    for c in cc.ok('GET', f'{CC}/cards'):
+        if c['name'] in ('Delta', 'Omega'):
+            cc.ok('DELETE', f'{CC}/cards/{c["id"]}')
+
+
 def test_pasted_text_with_characters_the_database_cannot_hold(cc):
     r = cc.call('POST', f'{CC}/parse', b'{"text": "01/04/2026\\tSHOP \\ud83d\\u0000A\\t5.00"}', headers={'x-pa': '1', 'content-type': 'application/json'})
     assert r.data['rows'][0]['merchant'] == 'SHOP \ufffdA'

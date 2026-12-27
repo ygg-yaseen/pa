@@ -15,7 +15,7 @@ from base.fields import Amount, Day, Id, MaybeDay, Month, maybe_words, part_of, 
 from base.sessions import Db
 from base.web import MB, Body, Exactly, Problem, Router, read, rule
 
-from .categories import categories
+from .categories import Shops, categories
 from .dashboard import dashboard
 from .filters import Filter, group_by, where
 from .parse import parse_text
@@ -85,6 +85,13 @@ async def _insert(db: Queries, statement: int, rows: list[dict]):
     await db.run('''insert into cc_transaction(statement_id,date,time,merchant,location,category,bank_category,amount,kind,counted,reference,note)
         select $1, x.* from jsonb_to_recordset($2) as x(date date, time time, merchant text, location text, category text,
           bank_category text, amount numeric, kind text, counted boolean, reference text, note text)''', statement, json.dumps(rows))
+
+
+async def _shops(db: Queries) -> Shops:
+    """What each shop was for most of the time."""
+    rows = await db.rows('''select merchant_key, category from cc_tx where kind <> 'payment' and category <> 'Other'
+        group by 1, 2 order by count(*), max(date)''')
+    return Shops({r['merchant_key']: r['category'] for r in rows})
 
 
 # Cards
@@ -202,9 +209,9 @@ class Pasted(Body):
 
 
 @router.post('/parse')
-async def parse(b: Pasted):
+async def parse(b: Pasted, db: Db):
     """Turns pasted rows into transactions to look over; saves nothing."""
-    rows, skipped = await asyncio.to_thread(parse_text, b.text)
+    rows, skipped = await asyncio.to_thread(parse_text, b.text, await _shops(db))
     return {'rows': [asdict(r) for r in rows], 'skipped': skipped}
 
 
@@ -317,7 +324,7 @@ async def import_workbook(request: Request, db: Db, commit: str = ''):
     data = await read(request, 15 * MB)
     if not data:
         raise Problem(400, 'Choose an .xlsx file')
-    statements = await asyncio.to_thread(parse_workbook, data)
+    statements = await asyncio.to_thread(parse_workbook, data, await _shops(db))
     have = {r['k'] for r in await db.rows("select lower(card) || to_char(period,'YYYY-MM-DD') k from cc_bill")}
     listed = [(s, s.card.lower() + s.period in have) for s in statements]
     if commit == '1':
